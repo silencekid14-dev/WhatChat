@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WhatChat</title>
+<meta name="theme-color" content="#101a33">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="toast" role="status"></div>
+
+<main id="auth" hidden>
+  <form id="authForm" autocomplete="on">
+    <h1>WhatChat</h1>
+    <p class="tagline">Text your people. No phone number needed.</p>
+    <div class="tabs"><button type="button" id="tabIn" class="on">Log in</button><button type="button" id="tabUp">Sign up</button></div>
+    <label>Username
+      <span class="at"><b>@</b><input id="u" name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" placeholder="alex"></span>
+    </label>
+    <label>Password
+      <input id="p" name="password" type="password" autocomplete="current-password" required minlength="6" placeholder="At least 6 characters">
+    </label>
+    <p id="authErr" class="err"></p>
+    <button id="authGo" class="primary" type="submit">Log in</button>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <aside id="side">
+    <header class="me"><span id="meName" class="badge"></span><button id="logout" class="ghost">Log out</button></header>
+    <form id="search"><input id="q" placeholder="Find @username to chat" autocomplete="off" aria-label="Find a username"><button class="primary" type="submit">Request</button></form>
+    <button id="newGroup" class="ghost wide">+ New group</button>
+    <section id="reqs"></section>
+    <nav id="list" aria-label="Conversations"></nav>
+    <p id="empty" class="empty">No chats yet. Type a friend's @username above to send a request.</p>
+  </aside>
+  <section id="main">
+    <div id="placeholder" class="empty">Pick a chat, or find someone by @username.</div>
+    <div id="chat" hidden>
+      <header class="head"><button id="back" class="ghost" aria-label="Back to chats">‹</button><div><h2 id="title"></h2><p id="sub"></p></div></header>
+      <div id="msgs" aria-live="polite"></div>
+      <form id="composer"><textarea id="box" rows="1" placeholder="Write a message" aria-label="Message"></textarea><button id="send" class="primary" disabled>Send</button></form>
+    </div>
+  </section>
+</div>
+
+<dialog id="groupDlg">
+  <form id="groupForm" method="dialog">
+    <h3>New group</h3>
+    <label>Group name<input id="gName" maxlength="40" placeholder="Family chat" required></label>
+    <label>Add members by @username
+      <span class="row"><input id="gUser" placeholder="@sara" autocomplete="off"><button type="button" id="gAdd" class="ghost">Add</button></span>
+    </label>
+    <div id="chips"></div>
+    <p id="gErr" class="err"></p>
+    <div class="row end"><button type="button" id="gCancel" class="ghost">Cancel</button><button class="primary" id="gMake" type="submit">Create group</button></div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
