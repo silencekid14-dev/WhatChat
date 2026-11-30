@@ -51,7 +51,13 @@
     <div id="chat" hidden>
       <header class="head">
         <button id="back" class="ghost" aria-label="Back to chats">‹</button>
-        <div><h2 id="title"></h2><p id="sub"></p></div>
+        <button id="chatHeaderProfile" class="ghost" style="display:flex;align-items:center;gap:0.6rem;padding:0.2rem;text-align:left;">
+          <span id="chatAva"></span>
+          <div>
+            <h2 id="title"></h2>
+            <p id="sub"></p>
+          </div>
+        </button>
       </header>
       <div id="msgs" aria-live="polite"></div>
       <div id="typing" class="typing" hidden></div>
@@ -70,8 +76,10 @@
       <button type="button" id="uploadBtn" class="primary">Upload Picture</button>
       <button type="button" id="removeBtn" class="ghost">Remove Picture</button>
     </div>
+    <label>Username<input id="profNameInput" maxlength="20" placeholder="new_username" required></label>
+    <label>Bio (50 chars)<input id="profBioInput" maxlength="50" placeholder="Tell people about yourself..."></label>
     <p id="profErr" class="err"></p>
-    <div class="row end"><button type="button" id="profCancel" class="ghost">Close</button></div>
+    <div class="row end"><button type="button" id="profCancel" class="ghost">Close</button><button type="button" id="saveProfileBtn" class="primary">Save Changes</button></div>
   </form>
 </dialog>
 
@@ -88,6 +96,18 @@
     <div class="row end"><button type="button" id="gCancel" class="ghost">Cancel</button><button class="primary" id="gMake" type="submit">Create group</button></div>
   </form>
 </dialog>
+
+<div id="userSlideout">
+  <button id="closeSlideout" class="ghost" style="font-size:1.5rem;line-height:1;align-self:flex-start;margin-bottom:1rem;">×</button>
+  <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:1rem;">
+    <div id="slideoutAva"></div>
+    <h2 id="slideoutName" style="margin:0;color:var(--accent);"></h2>
+    <p id="slideoutBio" style="color:var(--mute);margin:0;font-size:0.95rem;"></p>
+    <div style="background:var(--panel2);padding:0.5rem 1rem;border-radius:12px;margin-top:1rem;border:1px solid var(--line);">
+      <p id="slideoutTime" style="margin:0;font-size:0.85rem;font-weight:600;"></p>
+    </div>
+  </div>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="app.js"></script>

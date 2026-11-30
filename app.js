@@ -36,10 +36,19 @@ function urlBase64ToUint8Array(base64String) {
 }
 const VAPID_PUBLIC_KEY = 'BMzR0bcT4dbefdJ2KQVKuO7Y-6ylNW-egJAu94ZzadV5n9dWhejubT-ZAY_fWn6rBE_yaoy1q1agOhf4DnEX2OY';
 
-// Avatar Helper
-function avatarHtml(name, url, size = 42) {
-  if (url) return h('img', { src: url, class: 'ava', style: `width:${size}px;height:${size}px`, alt: name });
-  return h('span', { class: 'ava', style: `width:${size}px;height:${size}px` }, (name || '?').slice(0, 1).toUpperCase());
+function isOnline(ts) {
+  if (!ts) return false;
+  return (Date.now() - new Date(ts).getTime()) < 5 * 60 * 1000; // Online if active in last 5 mins
+}
+
+// Updated Avatar Helper with Green Dot support
+function avatarHtml(name, url, size = 42, online = false) {
+  const ava = url 
+    ? h('img', { src: url, class: 'ava', style: `width:${size}px;height:${size}px`, alt: name }) 
+    : h('span', { class: 'ava', style: `width:${size}px;height:${size}px` }, (name || '?').slice(0, 1).toUpperCase());
+  
+  if (!online) return ava;
+  return h('div', { class: 'ava-container' }, ava, h('span', { class: 'online-dot' }));
 }
 
 /* ---------- Auth ---------- */
@@ -86,15 +95,25 @@ $('logout').onclick = async () => {
 };
 
 async function boot(user) {
-  const { data: prof } = await sb.from('profiles').select('id,username,avatar_url').eq('id', user.id).single();
+  const { data: prof } = await sb.from('profiles').select('id,username,avatar_url,bio,last_seen,timezone').eq('id', user.id).single();
   if (!prof) { await sb.auth.signOut(); return toast('Profile missing. Did you run schema.sql?'); }
   me = prof;
+  
+  // Set heartbeat and timezone
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  await sb.from('profiles').update({ last_seen: new Date().toISOString(), timezone: tz }).eq('id', me.id);
+  
   renderMe();
   $('auth').hidden = true; $('app').hidden = false;
   await Promise.all([loadRooms(), loadRequests()]);
   refreshBell();
   subscribe();
   
+  // Heartbeat interval (every 2 minutes)
+  setInterval(async () => {
+    if (me) await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', me.id);
+  }, 120000);
+
   const want = new URL(location.href).searchParams.get('room');
   if (want && rooms[want]) { openRoom(want); history.replaceState(null, '', location.pathname); }
 }
@@ -108,6 +127,9 @@ function renderMe() {
 $('meBtn').onclick = () => {
   $('profileDlg').showModal();
   drawProfilePreview();
+  $('profNameInput').value = me.username;
+  $('profBioInput').value = me.bio || '';
+  $('profErr').textContent = '';
 };
 $('profCancel').onclick = () => $('profileDlg').close();
 
@@ -117,20 +139,51 @@ function drawProfilePreview() {
   $('removeBtn').hidden = !me.avatar_url;
 }
 
+// Save Name and Bio
+$('saveProfileBtn').onclick = async () => {
+  const newName = clean($('profNameInput').value);
+  const newBio = $('profBioInput').value.trim();
+  if (!NAME_RE.test(newName)) return $('profErr').textContent = 'Invalid name format (3-20 chars).';
+  
+  $('saveProfileBtn').disabled = true;
+  const { error } = await sb.from('profiles').update({ username: newName, bio: newBio }).eq('id', me.id);
+  $('saveProfileBtn').disabled = false;
+  
+  if (error) {
+    if (error.code === '23505') $('profErr').textContent = 'Username already taken.';
+    else $('profErr').textContent = error.message;
+    return;
+  }
+  me.username = newName;
+  me.bio = newBio;
+  renderMe();
+  await loadRooms();
+  toast('Profile updated');
+  $('profileDlg').close();
+};
+
+// Upload with OLD IMAGE DELETION
 $('uploadBtn').onclick = () => $('avatarInput').click();
 $('avatarInput').onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
   $('profErr').textContent = 'Uploading...';
   try {
+    // 1. DELETE OLD IMAGE FROM STORAGE
+    if (me.avatar_url) {
+      const oldPath = me.avatar_url.split('/avatars/')[1];
+      if (oldPath) await sb.storage.from('avatars').remove([oldPath]).catch(console.error);
+    }
+
+    // 2. Upload new image
     const ext = file.name.split('.').pop() || 'png';
     const path = `${me.id}/${Date.now()}.${ext}`;
-    
     const { error: upErr } = await sb.storage.from('avatars').upload(path, file);
     if (upErr) throw upErr;
     
     const { data: { publicUrl } } = sb.storage.from('avatars').getPublicUrl(path);
     
+    // 3. Update database
     const { error: dbErr } = await sb.from('profiles').update({ avatar_url: publicUrl }).eq('id', me.id);
     if (dbErr) throw dbErr;
     
@@ -149,12 +202,10 @@ $('avatarInput').onchange = async e => {
 $('removeBtn').onclick = async () => {
   $('profErr').textContent = 'Removing...';
   try {
-    // Try to delete the physical file from storage
     if (me.avatar_url) {
       const path = me.avatar_url.split('/avatars/')[1];
       if (path) await sb.storage.from('avatars').remove([path]);
     }
-    
     const { error } = await sb.from('profiles').update({ avatar_url: null }).eq('id', me.id);
     if (error) throw error;
     
@@ -182,10 +233,17 @@ async function loadRooms() {
     if (counts) counts.forEach(c => unread[c.room_id] = Number(c.unread_count));
 
     const [{ data: all }, { data: last }] = await Promise.all([
-      sb.from('room_members').select('room_id,user_id,profiles(username, avatar_url)').in('room_id', ids),
+      sb.from('room_members').select('room_id,user_id,profiles(username, avatar_url, bio, last_seen, timezone)').in('room_id', ids),
       sb.from('messages').select('room_id,content,sender_username,created_at').in('room_id', ids).order('created_at', { ascending: false }).limit(400)
     ]);
-    (all || []).forEach(m => next[m.room_id].members.push({ id: m.user_id, username: m.profiles?.username || '?', avatar_url: m.profiles?.avatar_url }));
+    (all || []).forEach(m => next[m.room_id].members.push({ 
+      id: m.user_id, 
+      username: m.profiles?.username || '?', 
+      avatar_url: m.profiles?.avatar_url,
+      bio: m.profiles?.bio,
+      last_seen: m.profiles?.last_seen,
+      timezone: m.profiles?.timezone
+    }));
     (last || []).forEach(m => { if (!next[m.room_id].last) next[m.room_id].last = m; });
   }
   rooms = next;
@@ -214,19 +272,18 @@ function renderList() {
     const t = roomTitle(r), n = unread[r.id] || 0;
     const prev = r.last ? (r.is_group ? r.last.sender_username + ': ' : '') + r.last.content : 'No messages yet';
     
-    // Pick avatar for the room list
     const isGroup = r.is_group;
     const otherUser = other(r);
     const avaName = isGroup ? t : (otherUser?.username || '?');
     const avaUrl = isGroup ? null : otherUser?.avatar_url;
+    const isOn = !isGroup && otherUser && isOnline(otherUser.last_seen);
     
     list.append(h('button', { class: 'item' + (r.id === active ? ' on' : ''), onclick: () => openRoom(r.id) },
-      avatarHtml(avaName, avaUrl),
+      avatarHtml(avaName, avaUrl, 42, isOn),
       h('span', { class: 't' }, h('b', {}, t), h('small', {}, prev)),
       n ? h('span', { class: 'dot' }, String(n)) : null));
   });
 
-  // Total Unread Badge on App Icon & Title
   const total = Object.values(unread).reduce((a, b) => a + b, 0);
   if ('setAppBadge' in navigator) {
     if (total > 0) navigator.setAppBadge(total).catch(console.error);
@@ -330,6 +387,23 @@ $('bell').onclick = async () => {
   toast('Push notifications enabled');
 };
 
+/* ---------- User Slideout Profile ---------- */
+function openUserProfile(user) {
+  if (!user) return;
+  $('slideoutName').textContent = '@' + user.username;
+  $('slideoutBio').textContent = user.bio || 'No bio yet.';
+  $('slideoutAva').replaceChildren(avatarHtml(user.username, user.avatar_url, 100));
+  
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const tzStr = user.timezone ? user.timezone.split('/').pop().replace('_', ' ') : 'Local time';
+  $('slideoutTime').textContent = `${timeStr} (${tzStr})`;
+
+  $('userSlideout').classList.add('open');
+}
+
+$('closeSlideout').onclick = () => $('userSlideout').classList.remove('open');
+
 /* ---------- Chat & Typing ---------- */
 async function openRoom(id) {
   if (!rooms[id]) return;
@@ -352,6 +426,17 @@ async function openRoom(id) {
   const r = rooms[id];
   $('title').textContent = roomTitle(r);
   $('sub').textContent = r.is_group ? `${r.members.length} members: ` + r.members.map(m => '@' + m.username).join(', ') : 'Private 1-on-1 chat';
+  
+  // Chat Header Avatar Setup
+  if (!r.is_group) {
+    const otherUser = other(r);
+    $('chatAva').replaceChildren(avatarHtml(otherUser?.username, otherUser?.avatar_url, 32));
+    $('chatHeaderProfile').onclick = () => openUserProfile(otherUser);
+  } else {
+    $('chatAva').replaceChildren(); 
+    $('chatHeaderProfile').onclick = null;
+  }
+
   $('placeholder').hidden = true; $('chat').hidden = false; $('app').classList.add('chat-open');
   $('msgs').replaceChildren(); msgs = [];
   let from = 0;
@@ -366,6 +451,7 @@ async function openRoom(id) {
 }
 function closeChat() { 
   active = null; $('chat').hidden = true; $('placeholder').hidden = false; $('app').classList.remove('chat-open'); renderList(); 
+  $('userSlideout').classList.remove('open');
   if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
 }
 $('back').onclick = closeChat;
@@ -465,10 +551,12 @@ function subscribe() {
         notify('New chat request', q ? `@${q.from.username} wants to chat with you` : 'You have a new chat request', null, 'req-' + p.new.id);
       }
     })
-
-    //  NEW LISTENER:
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, async p => {
-      if (p.new.id !== me.id) await loadRooms(); // Reload rooms to get the new avatar_url
+      // Reload if bio, avatar, or username changes (ignore last_seen to avoid spamming the API)
+      if (p.new.id !== me.id && (p.old.avatar_url !== p.new.avatar_url || p.old.username !== p.new.username || p.old.bio !== p.new.bio)) {
+        await loadRooms();
+        if (active) openRoom(active);
+      }
     })
     .subscribe();
 }
@@ -477,7 +565,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && me) { 
     loadRooms(); 
     loadRequests();
-    // Clear the badge when the user focuses the app
+    sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', me.id).then();
     if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(()=>{});
   }
 });
