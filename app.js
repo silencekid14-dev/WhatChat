@@ -465,9 +465,22 @@ function subscribe() {
         notify('New chat request', q ? `@${q.from.username} wants to chat with you` : 'You have a new chat request', null, 'req-' + p.new.id);
       }
     })
+
+    //  NEW LISTENER:
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, async p => {
+      if (p.new.id !== me.id) await loadRooms(); // Reload rooms to get the new avatar_url
+    })
     .subscribe();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && me) { loadRooms(); loadRequests(); } });
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && me) { 
+    loadRooms(); 
+    loadRequests();
+    // Clear the badge when the user focuses the app
+    if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(()=>{});
+  }
+});
 
 /* ---------- New group ---------- */
 let gMembers = [];
