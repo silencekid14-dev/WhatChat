@@ -9,7 +9,7 @@ const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🎉', '🔥'
 const NAME_RE = /^[a-z0-9_]{3,20}$/;
 
 let me = null, rooms = {}, unread = {}, requests = [], active = null, msgs = [], channel = null, signup = false;
-let typingChannel = null, typingTimer = null, lastTypingSent = 0;
+let typingChannel = null, typingTimer = null, lastTypingSent = 0, heartbeat = null;
 
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -94,6 +94,17 @@ $('logout').onclick = async () => {
   await sb.auth.signOut();
 };
 
+function showAuth() {
+  if (channel) { sb.removeChannel(channel); channel = null; }
+  if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
+  clearInterval(heartbeat); heartbeat = null;
+  me = null; rooms = {}; unread = {}; requests = []; active = null; msgs = [];
+  $('userSlideout').classList.remove('open'); $('app').classList.remove('chat-open');
+  $('chat').hidden = true; $('placeholder').hidden = false;
+  $('app').hidden = true; $('auth').hidden = false; $('p').value = '';
+}
+sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') showAuth(); });
+
 async function boot(user) {
   const { data: prof } = await sb.from('profiles').select('id,username,avatar_url,bio,last_seen,timezone').eq('id', user.id).single();
   if (!prof) { await sb.auth.signOut(); return toast('Profile missing. Did you run schema.sql?'); }
@@ -107,10 +118,12 @@ async function boot(user) {
   $('auth').hidden = true; $('app').hidden = false;
   await Promise.all([loadRooms(), loadRequests()]);
   refreshBell();
+  if (canNotify && Notification.permission === 'granted') ensurePush().catch(() => {});
   subscribe();
   
   // Heartbeat interval (every 2 minutes)
-  setInterval(async () => {
+  clearInterval(heartbeat);
+  heartbeat = setInterval(async () => {
     if (me) await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', me.id);
   }, 120000);
 
@@ -167,13 +180,10 @@ $('uploadBtn').onclick = () => $('avatarInput').click();
 $('avatarInput').onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
+  if (!file.type.startsWith('image/') || file.size > 50 * 1024 * 1024) { $('profErr').textContent = 'Pick an image under 50 MB.'; e.target.value = ''; return; }
   $('profErr').textContent = 'Uploading...';
   try {
-    // 1. DELETE OLD IMAGE FROM STORAGE
-    if (me.avatar_url) {
-      const oldPath = me.avatar_url.split('/avatars/')[1];
-      if (oldPath) await sb.storage.from('avatars').remove([oldPath]).catch(console.error);
-    }
+    const oldUrl = me.avatar_url;
 
     // 2. Upload new image
     const ext = file.name.split('.').pop() || 'png';
@@ -186,6 +196,8 @@ $('avatarInput').onchange = async e => {
     // 3. Update database
     const { error: dbErr } = await sb.from('profiles').update({ avatar_url: publicUrl }).eq('id', me.id);
     if (dbErr) throw dbErr;
+    const oldPath = oldUrl && oldUrl.split('/avatars/')[1];
+    if (oldPath) sb.storage.from('avatars').remove([oldPath]).catch(console.error);
     
     me.avatar_url = publicUrl;
     $('profErr').textContent = '';
@@ -234,7 +246,7 @@ async function loadRooms() {
 
     const [{ data: all }, { data: last }] = await Promise.all([
       sb.from('room_members').select('room_id,user_id,profiles(username, avatar_url, bio, last_seen, timezone)').in('room_id', ids),
-      sb.from('messages').select('room_id,content,sender_username,created_at').in('room_id', ids).order('created_at', { ascending: false }).limit(400)
+      sb.from('messages').select('room_id,sender_id,content,sender_username,created_at').in('room_id', ids).order('created_at', { ascending: false }).limit(400)
     ]);
     (all || []).forEach(m => next[m.room_id].members.push({ 
       id: m.user_id, 
@@ -260,6 +272,7 @@ async function loadRequests() {
 }
 
 const other = r => r.members.find(m => m.id !== me.id);
+const nameOf = (roomId, userId, fallback) => rooms[roomId]?.members.find(x => x.id === userId)?.username || fallback;
 const roomTitle = r => r.is_group ? r.name : '@' + (other(r)?.username || 'unknown');
 
 /* ---------- Sidebar ---------- */
@@ -270,7 +283,7 @@ function renderList() {
   
   arr.forEach(r => {
     const t = roomTitle(r), n = unread[r.id] || 0;
-    const prev = r.last ? (r.is_group ? r.last.sender_username + ': ' : '') + r.last.content : 'No messages yet';
+    const prev = r.last ? (r.is_group ? nameOf(r.id, r.last.sender_id, r.last.sender_username) + ': ' : '') + r.last.content : 'No messages yet';
     
     const isGroup = r.is_group;
     const otherUser = other(r);
@@ -357,8 +370,27 @@ function maybeNotify(m) {
   const focused = !document.hidden && document.hasFocus();
   if (m.room_id === active && focused) return;
   const r = rooms[m.room_id];
-  const title = r && r.is_group ? `${m.sender_username} · ${r.name}` : `@${m.sender_username}`;
+  const who = nameOf(m.room_id, m.sender_id, m.sender_username);
+  const title = r && r.is_group ? `${who} · ${r.name}` : `@${who}`;
   notify(title, m.content, m.room_id, 'room-' + m.room_id);
+}
+
+function sameKey(sub) {
+  const cur = sub.options && sub.options.applicationServerKey;
+  if (!cur) return true;
+  const want = urlBase64ToUint8Array(VAPID_PUBLIC_KEY), have = new Uint8Array(cur);
+  return want.length === have.length && want.every((b, i) => b === have[i]);
+}
+// Subscribes this device and saves it to your account (needed so the server can push to it).
+async function ensurePush() {
+  const reg = await swReady();
+  if (!reg || !reg.pushManager) throw new Error('Push not supported');
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && !sameKey(sub)) { await sub.unsubscribe(); sub = null; }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
+  const j = sub.toJSON();
+  const { error } = await sb.rpc('save_push_sub', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+  if (error) throw error;
 }
 
 $('bell').onclick = async () => {
@@ -369,20 +401,7 @@ $('bell').onclick = async () => {
     refreshBell();
     if (p !== 'granted') return toast('Notifications not enabled.');
   }
-  const reg = await swReady();
-  if (!reg) return toast('Service worker not ready.');
-
-  try {
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub) {
-      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
-    }
-    const j = sub.toJSON();
-    const { error } = await sb.from('push_subscriptions').insert({ user_id: me.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth });
-    if (error && error.code !== '23505') throw error;
-  } catch (err) {
-    return toast('Could not enable push.');
-  }
+  try { await ensurePush(); } catch (err) { return toast('Could not enable push.'); }
   notify('WhatChat', 'Push notifications are on! 🎉', null, 'test');
   toast('Push notifications enabled');
 };
@@ -394,10 +413,19 @@ function openUserProfile(user) {
   $('slideoutBio').textContent = user.bio || 'No bio yet.';
   $('slideoutAva').replaceChildren(avatarHtml(user.username, user.avatar_url, 100));
   
+  // FIXED TIMEZONE LOGIC HERE:
   const now = new Date();
-  const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const tzStr = user.timezone ? user.timezone.split('/').pop().replace('_', ' ') : 'Local time';
-  $('slideoutTime').textContent = `${timeStr} (${tzStr})`;
+  const opts = { hour: '2-digit', minute: '2-digit' };
+  if (user.timezone) opts.timeZone = user.timezone;
+  
+  try {
+    const timeStr = now.toLocaleTimeString([], opts);
+    const tzStr = user.timezone ? user.timezone.split('/').pop().replace('_', ' ') : 'Local time';
+    $('slideoutTime').textContent = `${timeStr} (${tzStr})`;
+  } catch (e) {
+    // Fallback in case of an invalid timezone string
+    $('slideoutTime').textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
 
   $('userSlideout').classList.add('open');
 }
@@ -416,7 +444,8 @@ async function openRoom(id) {
   typingChannel = sb.channel('typing-' + id)
     .on('broadcast', { event: 'typing' }, payload => {
       if (payload.payload.user_id === me.id) return;
-      $('typing').innerHTML = `@${payload.payload.username} is typing<span>.</span><span>.</span><span>.</span>`;
+      // textContent-style rendering: a room member can send anything in this broadcast, so never use innerHTML
+      $('typing').replaceChildren(`@${String(payload.payload.username || '').slice(0, 20)} is typing`, h('span', {}, '.'), h('span', {}, '.'), h('span', {}, '.'));
       $('typing').hidden = false;
       clearTimeout(typingTimer);
       typingTimer = setTimeout(() => { $('typing').hidden = true; }, 3000);
@@ -462,7 +491,7 @@ function addMsg(m, day) {
   const k = dayKey(m.created_at);
   if (k !== day) box.append(h('div', { class: 'day' }, new Date(m.created_at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })));
   const el = h('div', { class: 'msg ' + (mine ? 'mine' : 'theirs'), 'data-id': m.id },
-    group && !mine ? h('div', { class: 'who' }, '@' + m.sender_username) : null,
+    group && !mine ? h('div', { class: 'who' }, '@' + nameOf(m.room_id, m.sender_id, m.sender_username)) : null,
     h('div', { class: 'txt' }, m.content),
     h('div', { class: 'meta' }, fmt(m.created_at), h('button', { class: 'rx', 'aria-label': 'React', onclick: () => togglePicker(m, el) }, '☺')),
     h('div', { class: 'chips' }));
@@ -598,7 +627,15 @@ $('groupForm').onsubmit = async e => {
 /* ---------- Start ---------- */
 (async () => {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then(reg => document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); }))
+      .catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return;
+      if (box.value.trim() || document.querySelector('dialog[open]')) { toast('New version ready. Refresh when you can.'); return; }
+      reloaded = true; location.reload();
+    });
     navigator.serviceWorker.addEventListener('message', async e => {
       const id = e.data && e.data.room;
       if (e.data?.type !== 'open-room' || !id || !me) return;

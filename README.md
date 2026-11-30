@@ -1,7 +1,6 @@
 # WhatChat
 
-Lightweight text messaging with @usernames.  
-No phone number needed.
+Lightweight text messaging with @usernames. No phone number needed.
 
 Live example (after you deploy): `https://YOURNAME.github.io/whatchat/`
 
@@ -10,103 +9,110 @@ Live example (after you deploy): `https://YOURNAME.github.io/whatchat/`
 ## Features
 
 - Sign up / log in with just a username + password
-- Private 1-on-1 chats (send a request first)
-- Group chats
-- Real-time messages
-- Emoji reactions
-- Works as a Progressive Web App (installable on phone & desktop)
+- Private 1-on-1 chats (send a request first) and group chats
+- Real-time messages, permanent history, emoji reactions
+- Profiles: picture, bio, username change (old messages show the new name)
+- Online dot, "is typing...", unread counters and app badge
+- Notifications, including when the app is closed (Web Push)
+- Installable app (Windows, Android, iPhone) that updates itself
 
 ---
 
-## Setup (3 steps)
+## Setup
 
 ### 1. Create a free Supabase project
 
 1. Go to [supabase.com](https://supabase.com) → sign up → **New project**
 2. Open **SQL Editor** → **New query**
-3. Paste the entire contents of `schema.sql` and click **Run**
-4. Go to **Authentication → Sign In / Providers**
-5. Under **User Signups**, turn **Confirm email** **OFF** and click **Save changes**
-6. (Recommended) Also turn **Enable magic links and email OTP** OFF
-7. Go to **Project Settings → API**
-8. Copy the **Project URL** and the **anon public** key
+3. Paste all of `schema.sql` → **Run**
+4. New query again → paste all of `schema-update.sql` → **Run** (always **after** `schema.sql`; safe to run again)
+5. **Authentication → Sign In / Providers → Email**: keep **Enable email provider** ON and turn **Confirm email** OFF → **Save**
+6. (Recommended) Turn **Enable magic links and email OTP** OFF
+7. **Project Settings → API**: copy the **Project URL** and the **publishable key** (the older **anon public** key also works)
 
-> Why turn Confirm email off?  
-> WhatChat uses fake emails (`username@whatchat.app`). You never need real confirmation emails. Leaving it on causes rate-limit errors.
+> Why turn Confirm email off? WhatChat uses fake emails (`username@whatchat.app`), so no confirmation email can ever arrive.
 
 ### 2. Paste your keys
 
-Open `app.js` and replace the two lines at the top:
+At the top of `app.js`:
 
 ```js
 const SUPABASE_URL = 'https://YOUR_PROJECT.supabase.co';
-const SUPABASE_ANON_KEY = 'your-anon-key-here';
+const SUPABASE_ANON_KEY = 'your-publishable-key-here';
 ```
 
-Save the file.  
-**Never** use the `service_role` key in the frontend.
+Never put the `service_role` key, the database password or the VAPID private key in any file you upload.
 
 ### 3. Host on GitHub Pages (free)
 
-1. Create a new **Public** repository on GitHub named `whatchat`
-2. Upload these files:
-   - `index.html`
-   - `style.css`
-   - `app.js`
-   - `manifest.json`
-   - `sw.js`
-   - `icon.svg`
-3. Go to **Settings → Pages**
-4. Source = **Deploy from a branch**
-5. Branch = `main`, folder = `/ (root)` → Save
-6. Wait ~1 minute. Your app is live at:
-   ```
-   https://YOURNAME.github.io/whatchat/
-   ```
-7. Back in Supabase → **Authentication → URL Configuration**
-   - Set **Site URL** to your GitHub Pages address
-   - Add the same URL under **Redirect URLs**
-   - Save
+1. Create a **Public** repository on GitHub named `whatchat`
+2. Upload: `index.html`, `style.css`, `app.js`, `manifest.json`, `sw.js`, `icon.svg`
+3. **Settings → Pages** → Source = **Deploy from a branch**, Branch = `main`, folder `/ (root)` → Save
+4. After about a minute the app is live at `https://YOURNAME.github.io/whatchat/`
+5. Supabase → **Authentication → URL Configuration**: set **Site URL** to that address and add it under **Redirect URLs**
+
+**Updating later:** upload the changed files to the same repository. Open apps pick up the new version by themselves (a reload happens when you are not typing). You do not need to edit `sw.js`.
+
+---
+
+## Notifications when the app is closed (push)
+
+Without this, alerts only appear while WhatChat is open or running in the background. Setting it up takes about 10 minutes and uses only the Supabase website.
+
+**A. Push keys.** `app.js` already contains a public key (`VAPID_PUBLIC_KEY`). You need its matching private key. If you do not have it, run `node generate-vapid.js` on your PC, then:
+- put the new **public** key into `VAPID_PUBLIC_KEY` in `app.js`
+- keep the private key and the webhook secret for step B (they are never uploaded to GitHub)
+
+**B. Secrets.** Supabase → **Edge Functions → Secrets** → add:
+
+| Name | Value |
+|---|---|
+| `VAPID_PUBLIC_KEY` | the public key from `app.js` |
+| `VAPID_PRIVATE_KEY` | the matching private key |
+| `VAPID_SUBJECT` | `mailto:you@example.com` (your real email) |
+| `WEBHOOK_SECRET` | any long random text |
+
+**C. Function.** **Edge Functions → Deploy a new function → Via Editor**. Name it `push`, paste all of `supabase/functions/push/index.ts`, and deploy. Open the function's settings and turn **Verify JWT** OFF (the function checks its own `WEBHOOK_SECRET` instead).
+With the CLI instead: `supabase functions deploy push --no-verify-jwt`
+
+**D. Webhooks.** **Database → Webhooks → Create a new hook**, twice:
+1. Name `push_messages`, table `messages`, event **Insert**, type **Supabase Edge Functions**, function `push`, add HTTP header `x-webhook-secret` = your `WEBHOOK_SECRET`
+2. Same again with name `push_requests` and table `requests`
+
+**E. Turn it on in the app.** Each person taps the 🔕 bell once on each device and allows notifications. Test: close the app fully, then send yourself a message from a second account.
+
+Notes:
+- **iPhone:** push only works after **Add to Home Screen** (iOS 16.4 or newer), then open it from the home screen and tap the bell.
+- Dead devices (uninstalled, blocked) are removed automatically.
 
 ---
 
 ## Install as an app
 
-- **Windows / Chrome / Edge**: open the site → click the install icon in the address bar
+- **Windows / Chrome / Edge**: open the site → install icon in the address bar
 - **Android**: Chrome menu → **Install app** / **Add to Home screen**
 - **iPhone**: Safari → Share → **Add to Home Screen**
 
----
-
 ## Testing
 
-1. Create two accounts (use a private/incognito window for the second one)
-2. In one account type the other `@username` and send a request
-3. Accept the request on the other account
-4. Start chatting
-
----
+1. Create two accounts (use a private window for the second one)
+2. Type the other `@username`, send a request, accept it on the other account
+3. Chat, react to a message, change a username and check the old messages show the new name
 
 ## Notes
 
-- Messages are stored in your Supabase database (they are never deleted by the app)
-- Free Supabase projects pause after a week of inactivity — just click **Restore** in the dashboard
-- If you ever hit “email rate limit exceeded”, it means Confirm email is still turned on
-
----
+- Messages are stored in your Supabase database and are never deleted by the app
+- Free Supabase projects pause after a week of inactivity; click **Restore** in the dashboard
+- Profile pictures are limited to 50 MB; smaller pictures load faster for everyone
+- "Email rate limit exceeded" means **Confirm email** is still ON
 
 ## Files
 
-| File            | Purpose                        |
-|-----------------|--------------------------------|
-| `index.html`    | Main page                      |
-| `style.css`     | Styles                         |
-| `app.js`        | All the logic + Supabase keys  |
-| `schema.sql`    | Database tables & security     |
-| `manifest.json` | PWA settings                   |
-| `sw.js`         | Service worker (offline cache) |
-| `icon.svg`      | App icon                       |
-
----
-
-Made for simple, private messaging without phone numbers.
+| File | Purpose |
+|---|---|
+| `index.html`, `style.css`, `app.js` | The app (put your Supabase keys in `app.js`) |
+| `manifest.json`, `sw.js`, `icon.svg` | Installable app, offline cache, notifications |
+| `schema.sql` | Database tables and security (run first) |
+| `schema-update.sql` | Profiles, avatars, unread counts, push tables (run second) |
+| `supabase/functions/push/index.ts` | Sends push when the app is closed (not uploaded to GitHub Pages) |
+| `generate-vapid.js` | Makes push keys on your PC if you need new ones |
