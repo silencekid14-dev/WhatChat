@@ -30,8 +30,11 @@
 
 <div id="app" hidden>
   <aside id="side">
-        <header class="me">
-      <span id="meName" class="badge"></span>
+    <header class="me">
+      <button id="meBtn" class="badge row" style="background:none; border:none; cursor:pointer; padding:0; gap:0.5rem">
+        <span id="meAva"></span>
+        <span id="meName"></span>
+      </button>
       <div class="row">
         <button id="bell" class="ghost" type="button" title="Enable notifications" aria-label="Enable notifications">🔕</button>
         <button id="logout" class="ghost">Log out</button>
@@ -46,12 +49,32 @@
   <section id="main">
     <div id="placeholder" class="empty">Pick a chat, or find someone by @username.</div>
     <div id="chat" hidden>
-      <header class="head"><button id="back" class="ghost" aria-label="Back to chats">‹</button><div><h2 id="title"></h2><p id="sub"></p></div></header>
+      <header class="head">
+        <button id="back" class="ghost" aria-label="Back to chats">‹</button>
+        <div><h2 id="title"></h2><p id="sub"></p></div>
+      </header>
       <div id="msgs" aria-live="polite"></div>
+      <div id="typing" class="typing" hidden></div>
       <form id="composer"><textarea id="box" rows="1" placeholder="Write a message" aria-label="Message"></textarea><button id="send" class="primary" disabled>Send</button></form>
     </div>
   </section>
 </div>
+
+<!-- Profile Modal -->
+<dialog id="profileDlg">
+  <form method="dialog" id="profileForm">
+    <h3>My Profile</h3>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:1rem;margin:1rem 0;">
+      <div id="profAvaPreview"></div>
+      <input type="file" id="avatarInput" accept="image/*" hidden>
+      <button type="button" id="uploadBtn" class="primary">Upload Picture</button>
+      <button type="button" id="removeBtn" class="ghost">Remove Picture</button>
+    </div>
+    <p id="profErr" class="err"></p>
+    <div class="row end"><button type="button" id="profCancel" class="ghost">Close</button></div>
+  </form>
+</dialog>
+
 
 <dialog id="groupDlg">
   <form id="groupForm" method="dialog">

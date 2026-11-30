@@ -5,15 +5,17 @@ const SUPABASE_ANON_KEY = 'sb_publishable_rQBKeGL_YRu3ViQaSOXnGA_DK1yiftI';
 const PLACEHOLDER = SUPABASE_URL.startsWith('YOUR_');
 const sb = window.supabase.createClient(PLACEHOLDER ? 'https://placeholder.supabase.co' : SUPABASE_URL, PLACEHOLDER ? 'placeholder' : SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 const $ = id => document.getElementById(id);
-const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🎉', '🔥', '💯', '😎', '🤔', '🙌', '👏', '💔', '😡', '🤷‍♂️', '🤷‍♀️', '🤦‍♂️', '🤦‍♀️'];
 const NAME_RE = /^[a-z0-9_]{3,20}$/;
 
 let me = null, rooms = {}, unread = {}, requests = [], active = null, msgs = [], channel = null, signup = false;
+let typingChannel = null, typingTimer = null, lastTypingSent = 0;
 
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const k in props) {
     if (k === 'class') e.className = props[k];
+    else if (k === 'style') e.style.cssText = props[k];
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), props[k]);
     else e.setAttribute(k, props[k]);
   }
@@ -33,6 +35,12 @@ function urlBase64ToUint8Array(base64String) {
   return new Uint8Array([...rawData].map(c => c.charCodeAt(0)));
 }
 const VAPID_PUBLIC_KEY = 'BMzR0bcT4dbefdJ2KQVKuO7Y-6ylNW-egJAu94ZzadV5n9dWhejubT-ZAY_fWn6rBE_yaoy1q1agOhf4DnEX2OY';
+
+// Avatar Helper
+function avatarHtml(name, url, size = 42) {
+  if (url) return h('img', { src: url, class: 'ava', style: `width:${size}px;height:${size}px`, alt: name });
+  return h('span', { class: 'ava', style: `width:${size}px;height:${size}px` }, (name || '?').slice(0, 1).toUpperCase());
+}
 
 /* ---------- Auth ---------- */
 function setMode(up) {
@@ -78,18 +86,88 @@ $('logout').onclick = async () => {
 };
 
 async function boot(user) {
-  const { data: prof } = await sb.from('profiles').select('id,username').eq('id', user.id).single();
+  const { data: prof } = await sb.from('profiles').select('id,username,avatar_url').eq('id', user.id).single();
   if (!prof) { await sb.auth.signOut(); return toast('Profile missing. Did you run schema.sql?'); }
   me = prof;
-  $('meName').textContent = '@' + me.username;
+  renderMe();
   $('auth').hidden = true; $('app').hidden = false;
   await Promise.all([loadRooms(), loadRequests()]);
   refreshBell();
   subscribe();
-  // Deep-link from a notification tap: ./?room=<uuid>
+  
   const want = new URL(location.href).searchParams.get('room');
   if (want && rooms[want]) { openRoom(want); history.replaceState(null, '', location.pathname); }
 }
+
+function renderMe() {
+  $('meName').textContent = '@' + me.username;
+  $('meAva').replaceChildren(avatarHtml(me.username, me.avatar_url, 28));
+}
+
+/* ---------- Profile Modal ---------- */
+$('meBtn').onclick = () => {
+  $('profileDlg').showModal();
+  drawProfilePreview();
+};
+$('profCancel').onclick = () => $('profileDlg').close();
+
+function drawProfilePreview() {
+  const p = $('profAvaPreview'); p.replaceChildren();
+  p.append(avatarHtml(me.username, me.avatar_url, 90));
+  $('removeBtn').hidden = !me.avatar_url;
+}
+
+$('uploadBtn').onclick = () => $('avatarInput').click();
+$('avatarInput').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  $('profErr').textContent = 'Uploading...';
+  try {
+    const ext = file.name.split('.').pop() || 'png';
+    const path = `${me.id}/${Date.now()}.${ext}`;
+    
+    const { error: upErr } = await sb.storage.from('avatars').upload(path, file);
+    if (upErr) throw upErr;
+    
+    const { data: { publicUrl } } = sb.storage.from('avatars').getPublicUrl(path);
+    
+    const { error: dbErr } = await sb.from('profiles').update({ avatar_url: publicUrl }).eq('id', me.id);
+    if (dbErr) throw dbErr;
+    
+    me.avatar_url = publicUrl;
+    $('profErr').textContent = '';
+    renderMe();
+    drawProfilePreview();
+    await loadRooms(); 
+    toast('Profile picture updated');
+  } catch (err) {
+    $('profErr').textContent = err.message || 'Upload failed';
+  }
+  e.target.value = '';
+};
+
+$('removeBtn').onclick = async () => {
+  $('profErr').textContent = 'Removing...';
+  try {
+    // Try to delete the physical file from storage
+    if (me.avatar_url) {
+      const path = me.avatar_url.split('/avatars/')[1];
+      if (path) await sb.storage.from('avatars').remove([path]);
+    }
+    
+    const { error } = await sb.from('profiles').update({ avatar_url: null }).eq('id', me.id);
+    if (error) throw error;
+    
+    me.avatar_url = null;
+    $('profErr').textContent = '';
+    renderMe();
+    drawProfilePreview();
+    await loadRooms();
+    toast('Profile picture removed');
+  } catch (err) {
+    $('profErr').textContent = err.message;
+  }
+};
 
 /* ---------- Data ---------- */
 async function loadRooms() {
@@ -99,16 +177,15 @@ async function loadRooms() {
   const ids = Object.keys(next);
   
   if (ids.length) {
-    // Fetch unread counts from the database
     const { data: counts } = await sb.rpc('get_unread_counts');
     unread = {};
     if (counts) counts.forEach(c => unread[c.room_id] = Number(c.unread_count));
 
     const [{ data: all }, { data: last }] = await Promise.all([
-      sb.from('room_members').select('room_id,user_id,profiles(username)').in('room_id', ids),
+      sb.from('room_members').select('room_id,user_id,profiles(username, avatar_url)').in('room_id', ids),
       sb.from('messages').select('room_id,content,sender_username,created_at').in('room_id', ids).order('created_at', { ascending: false }).limit(400)
     ]);
-    (all || []).forEach(m => next[m.room_id].members.push({ id: m.user_id, username: m.profiles?.username || '?' }));
+    (all || []).forEach(m => next[m.room_id].members.push({ id: m.user_id, username: m.profiles?.username || '?', avatar_url: m.profiles?.avatar_url }));
     (last || []).forEach(m => { if (!next[m.room_id].last) next[m.room_id].last = m; });
   }
   rooms = next;
@@ -132,16 +209,29 @@ function renderList() {
   const list = $('list'); list.replaceChildren();
   const arr = Object.values(rooms).sort((a, b) => new Date(b.last?.created_at || b.created_at) - new Date(a.last?.created_at || a.created_at));
   $('empty').hidden = arr.length > 0 || requests.length > 0;
+  
   arr.forEach(r => {
     const t = roomTitle(r), n = unread[r.id] || 0;
     const prev = r.last ? (r.is_group ? r.last.sender_username + ': ' : '') + r.last.content : 'No messages yet';
+    
+    // Pick avatar for the room list
+    const isGroup = r.is_group;
+    const otherUser = other(r);
+    const avaName = isGroup ? t : (otherUser?.username || '?');
+    const avaUrl = isGroup ? null : otherUser?.avatar_url;
+    
     list.append(h('button', { class: 'item' + (r.id === active ? ' on' : ''), onclick: () => openRoom(r.id) },
-      h('span', { class: 'ava' }, (r.is_group ? t : t.slice(1)).slice(0, 1).toUpperCase()),
+      avatarHtml(avaName, avaUrl),
       h('span', { class: 't' }, h('b', {}, t), h('small', {}, prev)),
       n ? h('span', { class: 'dot' }, String(n)) : null));
   });
-  // Unread count in the browser tab title
+
+  // Total Unread Badge on App Icon & Title
   const total = Object.values(unread).reduce((a, b) => a + b, 0);
+  if ('setAppBadge' in navigator) {
+    if (total > 0) navigator.setAppBadge(total).catch(console.error);
+    else navigator.clearAppBadge().catch(console.error);
+  }
   document.title = total ? `(${total}) WhatChat` : 'WhatChat';
 }
 function renderReqs() {
@@ -188,9 +278,6 @@ function refreshBell() {
   b.hidden = false;
   b.classList.toggle('on', p === 'granted');
   b.textContent = p === 'granted' ? '🔔' : '🔕';
-  b.title = p === 'granted' ? 'Notifications on (click for a test)'
-          : p === 'denied'  ? 'Notifications blocked — enable them in your browser settings'
-          : 'Enable notifications';
 }
 
 async function swReady() {
@@ -198,29 +285,20 @@ async function swReady() {
   try { return await navigator.serviceWorker.ready; } catch { return null; }
 }
 
-// Show a system notification (works from the page while it is open/backgrounded)
 async function notify(title, body, roomId, tag) {
   if (!canNotify || Notification.permission !== 'granted') return;
-  const opts = {
-    body,
-    tag: tag || 'whatchat',
-    renotify: true,
-    icon: 'icon.svg',
-    badge: 'icon.svg',
-    data: { room: roomId || null }
-  };
+  const opts = { body, tag: tag || 'whatchat', renotify: true, icon: 'icon.svg', badge: 'icon.svg', data: { room: roomId || null } };
   try {
     const reg = await swReady();
     if (reg) await reg.showNotification(title, opts);
-    else new Notification(title, opts); // desktop fallback
+    else new Notification(title, opts);
   } catch { /* ignore */ }
 }
 
-// Decide whether an incoming message deserves a notification
 function maybeNotify(m) {
   if (!me || !m || m.sender_id === me.id) return;
   const focused = !document.hidden && document.hasFocus();
-  if (m.room_id === active && focused) return;          // user is already reading it
+  if (m.room_id === active && focused) return;
   const r = rooms[m.room_id];
   const title = r && r.is_group ? `${m.sender_username} · ${r.name}` : `@${m.sender_username}`;
   notify(title, m.content, m.room_id, 'room-' + m.room_id);
@@ -228,49 +306,49 @@ function maybeNotify(m) {
 
 $('bell').onclick = async () => {
   if (!canNotify) return toast('This browser does not support notifications.');
-  if (Notification.permission === 'denied')
-    return toast('Notifications are blocked. Allow them in your browser’s site settings.');
-
+  if (Notification.permission === 'denied') return toast('Notifications are blocked.');
   if (Notification.permission === 'default') {
     const p = await Notification.requestPermission();
     refreshBell();
     if (p !== 'granted') return toast('Notifications not enabled.');
   }
-
   const reg = await swReady();
-  if (!reg) return toast('Service worker not ready. Reload and try again.');
+  if (!reg) return toast('Service worker not ready.');
 
   try {
     let sub = await reg.pushManager.getSubscription();
     if (!sub) {
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
-      });
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
     }
     const j = sub.toJSON();
-    const { error } = await sb.from('push_subscriptions').insert({
-      user_id: me.id,
-      endpoint: j.endpoint,
-      p256dh: j.keys.p256dh,
-      auth: j.keys.auth
-    });
+    const { error } = await sb.from('push_subscriptions').insert({ user_id: me.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth });
     if (error && error.code !== '23505') throw error;
   } catch (err) {
-    console.error('Push subscribe failed:', err);
-    return toast('Could not enable push. Check console.');
+    return toast('Could not enable push.');
   }
-
   notify('WhatChat', 'Push notifications are on! 🎉', null, 'test');
   toast('Push notifications enabled');
 };
 
-/* ---------- Chat ---------- */
+/* ---------- Chat & Typing ---------- */
 async function openRoom(id) {
   if (!rooms[id]) return;
   active = id; unread[id] = 0; renderList();
-  // Update the database that this user has read the chat
   sb.from('room_members').update({ last_read_at: new Date().toISOString() }).match({ room_id: id, user_id: me.id }).then();
+  
+  // Setup Typing Channel
+  if (typingChannel) sb.removeChannel(typingChannel);
+  $('typing').hidden = true;
+  typingChannel = sb.channel('typing-' + id)
+    .on('broadcast', { event: 'typing' }, payload => {
+      if (payload.payload.user_id === me.id) return;
+      $('typing').innerHTML = `@${payload.payload.username} is typing<span>.</span><span>.</span><span>.</span>`;
+      $('typing').hidden = false;
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(() => { $('typing').hidden = true; }, 3000);
+    })
+    .subscribe();
+
   const r = rooms[id];
   $('title').textContent = roomTitle(r);
   $('sub').textContent = r.is_group ? `${r.members.length} members: ` + r.members.map(m => '@' + m.username).join(', ') : 'Private 1-on-1 chat';
@@ -286,7 +364,10 @@ async function openRoom(id) {
   }
   renderMsgs(); $('box').focus({ preventScroll: true });
 }
-function closeChat() { active = null; $('chat').hidden = true; $('placeholder').hidden = false; $('app').classList.remove('chat-open'); renderList(); }
+function closeChat() { 
+  active = null; $('chat').hidden = true; $('placeholder').hidden = false; $('app').classList.remove('chat-open'); renderList(); 
+  if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
+}
 $('back').onclick = closeChat;
 
 function renderMsgs() { const box = $('msgs'); box.replaceChildren(); let day = ''; msgs.forEach(m => { day = addMsg(m, day); }); box.scrollTop = box.scrollHeight; }
@@ -328,7 +409,16 @@ async function refreshReacts(mid) {
 /* ---------- Composer ---------- */
 const box = $('box');
 const sync = () => { $('send').disabled = !box.value.trim(); box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 140) + 'px'; };
-box.addEventListener('input', sync);
+box.addEventListener('input', () => {
+  sync();
+  if (active && box.value.trim() && typingChannel) {
+    const now = Date.now();
+    if (now - lastTypingSent > 2000) {
+      typingChannel.send({ type: 'broadcast', event: 'typing', payload: { user_id: me.id, username: me.username } });
+      lastTypingSent = now;
+    }
+  }
+});
 box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('composer').requestSubmit(); } });
 $('composer').onsubmit = async e => {
   e.preventDefault();
@@ -348,8 +438,8 @@ function pushMsg(m) {
     addMsg(m, msgs.length ? dayKey(msgs[msgs.length - 1].created_at) : ''); msgs.push(m);
     if (near) box.scrollTop = box.scrollHeight;
     
-    // If we are in the chat, mark it as read immediately in DB
     sb.from('room_members').update({ last_read_at: new Date().toISOString() }).match({ room_id: active, user_id: me.id }).then();
+    if (typingChannel && m.sender_id !== me.id) $('typing').hidden = true;
     
   } else if (m.sender_id !== me.id) {
     unread[m.room_id] = (unread[m.room_id] || 0) + 1;
@@ -363,7 +453,7 @@ function subscribe() {
   channel = sb.channel('whatchat')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async p => {
       if (!rooms[p.new.room_id]) await loadRooms();
-      maybeNotify(p.new);                                   // <-- ping the device
+      maybeNotify(p.new);
       pushMsg({ ...p.new, reactions: [] });
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'reactions' }, p => refreshReacts((p.new?.message_id) || (p.old?.message_id)))
@@ -408,7 +498,6 @@ $('groupForm').onsubmit = async e => {
 (async () => {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
-    // A notification was tapped while the app was already open
     navigator.serviceWorker.addEventListener('message', async e => {
       const id = e.data && e.data.room;
       if (e.data?.type !== 'open-room' || !id || !me) return;

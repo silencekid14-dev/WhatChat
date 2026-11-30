@@ -101,3 +101,27 @@ dialog form{display:grid;gap:.8rem}dialog h3{margin:0}
 input:-webkit-autofill,input:-webkit-autofill:focus{-webkit-box-shadow:0 0 0 100px var(--panel2) inset;-webkit-text-fill-color:var(--text);caret-color:var(--text);border-radius:10px}
 .ghost.on{color:var(--accent);border-color:var(--accent)}
 #bell{line-height:1;padding:.45rem .6rem}
+
+/* Avatars */
+img.ava { border-radius: 50%; object-fit: cover; }
+#meBtn .ava { width: 28px; height: 28px; font-size: 0.9rem; }
+#profAvaPreview .ava { width: 90px; height: 90px; font-size: 2.5rem; }
+
+/* Typing Indicator */
+.typing {
+  padding: 0.2rem 1rem;
+  font-size: 0.8rem;
+  color: var(--mute);
+  height: 1.5rem;
+  display: flex;
+  align-items: center;
+  font-style: italic;
+}
+.typing span { animation: blink 1.4s infinite both; margin-left: 2px; }
+.typing span:nth-child(2) { animation-delay: 0.2s; }
+.typing span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes blink {
+  0% { opacity: 0.2; }
+  20% { opacity: 1; }
+  100% { opacity: 0.2; }
+}
