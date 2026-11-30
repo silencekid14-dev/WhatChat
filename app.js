@@ -93,11 +93,17 @@ async function boot(user) {
 
 /* ---------- Data ---------- */
 async function loadRooms() {
-  const { data: mem } = await sb.from('room_members').select('room_id, rooms(id,name,is_group,created_at)').eq('user_id', me.id);
+  const { data: mem } = await sb.from('room_members').select('room_id, last_read_at, rooms(id,name,is_group,created_at)').eq('user_id', me.id);
   const next = {};
   (mem || []).forEach(m => { if (m.rooms) next[m.room_id] = { ...m.rooms, members: [], last: null }; });
   const ids = Object.keys(next);
+  
   if (ids.length) {
+    // Fetch unread counts from the database
+    const { data: counts } = await sb.rpc('get_unread_counts');
+    unread = {};
+    if (counts) counts.forEach(c => unread[c.room_id] = Number(c.unread_count));
+
     const [{ data: all }, { data: last }] = await Promise.all([
       sb.from('room_members').select('room_id,user_id,profiles(username)').in('room_id', ids),
       sb.from('messages').select('room_id,content,sender_username,created_at').in('room_id', ids).order('created_at', { ascending: false }).limit(400)
@@ -109,6 +115,7 @@ async function loadRooms() {
   renderList();
   if (active && !rooms[active]) closeChat();
 }
+
 async function loadRequests() {
   const { data } = await sb.from('requests')
     .select('id,from_id,to_id,status,from:profiles!requests_from_id_fkey(username),to:profiles!requests_to_id_fkey(username)')
@@ -262,6 +269,8 @@ $('bell').onclick = async () => {
 async function openRoom(id) {
   if (!rooms[id]) return;
   active = id; unread[id] = 0; renderList();
+  // Update the database that this user has read the chat
+  sb.from('room_members').update({ last_read_at: new Date().toISOString() }).match({ room_id: id, user_id: me.id }).then();
   const r = rooms[id];
   $('title').textContent = roomTitle(r);
   $('sub').textContent = r.is_group ? `${r.members.length} members: ` + r.members.map(m => '@' + m.username).join(', ') : 'Private 1-on-1 chat';
@@ -329,6 +338,7 @@ $('composer').onsubmit = async e => {
   if (error) { box.value = text; sync(); return toast('Not sent: ' + error.message); }
   pushMsg({ ...data, reactions: [] });
 };
+
 function pushMsg(m) {
   const r = rooms[m.room_id];
   if (r) { r.last = m; }
@@ -337,7 +347,13 @@ function pushMsg(m) {
     const box = $('msgs'), near = box.scrollHeight - box.scrollTop - box.clientHeight < 120 || m.sender_id === me.id;
     addMsg(m, msgs.length ? dayKey(msgs[msgs.length - 1].created_at) : ''); msgs.push(m);
     if (near) box.scrollTop = box.scrollHeight;
-  } else if (m.sender_id !== me.id) unread[m.room_id] = (unread[m.room_id] || 0) + 1;
+    
+    // If we are in the chat, mark it as read immediately in DB
+    sb.from('room_members').update({ last_read_at: new Date().toISOString() }).match({ room_id: active, user_id: me.id }).then();
+    
+  } else if (m.sender_id !== me.id) {
+    unread[m.room_id] = (unread[m.room_id] || 0) + 1;
+  }
   renderList();
 }
 
