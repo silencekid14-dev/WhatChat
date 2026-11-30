@@ -99,3 +99,5 @@ dialog form{display:grid;gap:.8rem}dialog h3{margin:0}
 
 /* Keep browser autofill from painting the fields white */
 input:-webkit-autofill,input:-webkit-autofill:focus{-webkit-box-shadow:0 0 0 100px var(--panel2) inset;-webkit-text-fill-color:var(--text);caret-color:var(--text);border-radius:10px}
+.ghost.on{color:var(--accent);border-color:var(--accent)}
+#bell{line-height:1;padding:.45rem .6rem}

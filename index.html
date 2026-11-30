@@ -30,7 +30,13 @@
 
 <div id="app" hidden>
   <aside id="side">
-    <header class="me"><span id="meName" class="badge"></span><button id="logout" class="ghost">Log out</button></header>
+        <header class="me">
+      <span id="meName" class="badge"></span>
+      <div class="row">
+        <button id="bell" class="ghost" type="button" title="Enable notifications" aria-label="Enable notifications">🔕</button>
+        <button id="logout" class="ghost">Log out</button>
+      </div>
+    </header>
     <form id="search"><input id="q" placeholder="Find @username to chat" autocomplete="off" aria-label="Find a username"><button class="primary" type="submit">Request</button></form>
     <button id="newGroup" class="ghost wide">+ New group</button>
     <section id="reqs"></section>

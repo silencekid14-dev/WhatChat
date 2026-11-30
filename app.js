@@ -26,6 +26,14 @@ const clean = s => (s || '').trim().replace(/^@/, '').toLowerCase();
 const fmt = d => new Date(d).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const dayKey = d => new Date(d).toDateString();
 
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  return new Uint8Array([...rawData].map(c => c.charCodeAt(0)));
+}
+const VAPID_PUBLIC_KEY = 'BMzR0bcT4dbefdJ2KQVKuO7Y-6ylNW-egJAu94ZzadV5n9dWhejubT-ZAY_fWn6rBE_yaoy1q1agOhf4DnEX2OY';
+
 /* ---------- Auth ---------- */
 function setMode(up) {
   signup = up;
@@ -57,14 +65,17 @@ $('authForm').onsubmit = async e => {
   if (!res.error && res.data.session) boot(res.data.session.user);
 };
 
-$('logout').onclick = async () => { await sb.auth.signOut(); };
-sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') showAuth(); });
-
-function showAuth() {
-  if (channel) { sb.removeChannel(channel); channel = null; }
-  me = null; rooms = {}; unread = {}; requests = []; active = null; msgs = [];
-  $('app').hidden = true; $('auth').hidden = false; $('p').value = '';
-}
+$('logout').onclick = async () => {
+  try {
+    const reg = await swReady();
+    const sub = reg && await reg.pushManager.getSubscription();
+    if (sub) {
+      await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+      await sub.unsubscribe();
+    }
+  } catch { /* ignore */ }
+  await sb.auth.signOut();
+};
 
 async function boot(user) {
   const { data: prof } = await sb.from('profiles').select('id,username').eq('id', user.id).single();
@@ -73,7 +84,11 @@ async function boot(user) {
   $('meName').textContent = '@' + me.username;
   $('auth').hidden = true; $('app').hidden = false;
   await Promise.all([loadRooms(), loadRequests()]);
+  refreshBell();
   subscribe();
+  // Deep-link from a notification tap: ./?room=<uuid>
+  const want = new URL(location.href).searchParams.get('room');
+  if (want && rooms[want]) { openRoom(want); history.replaceState(null, '', location.pathname); }
 }
 
 /* ---------- Data ---------- */
@@ -118,6 +133,9 @@ function renderList() {
       h('span', { class: 't' }, h('b', {}, t), h('small', {}, prev)),
       n ? h('span', { class: 'dot' }, String(n)) : null));
   });
+  // Unread count in the browser tab title
+  const total = Object.values(unread).reduce((a, b) => a + b, 0);
+  document.title = total ? `(${total}) WhatChat` : 'WhatChat';
 }
 function renderReqs() {
   const box = $('reqs'); box.replaceChildren();
@@ -153,8 +171,96 @@ $('search').onsubmit = async e => {
   $('q').value = ''; toast(`Request sent to @${u}`); loadRequests();
 };
 
+/* ---------- Notifications ---------- */
+const canNotify = 'Notification' in window;
+
+function refreshBell() {
+  const b = $('bell'); if (!b) return;
+  if (!canNotify) { b.hidden = true; return; }
+  const p = Notification.permission;
+  b.hidden = false;
+  b.classList.toggle('on', p === 'granted');
+  b.textContent = p === 'granted' ? '🔔' : '🔕';
+  b.title = p === 'granted' ? 'Notifications on (click for a test)'
+          : p === 'denied'  ? 'Notifications blocked — enable them in your browser settings'
+          : 'Enable notifications';
+}
+
+async function swReady() {
+  if (!('serviceWorker' in navigator)) return null;
+  try { return await navigator.serviceWorker.ready; } catch { return null; }
+}
+
+// Show a system notification (works from the page while it is open/backgrounded)
+async function notify(title, body, roomId, tag) {
+  if (!canNotify || Notification.permission !== 'granted') return;
+  const opts = {
+    body,
+    tag: tag || 'whatchat',
+    renotify: true,
+    icon: 'icon.svg',
+    badge: 'icon.svg',
+    data: { room: roomId || null }
+  };
+  try {
+    const reg = await swReady();
+    if (reg) await reg.showNotification(title, opts);
+    else new Notification(title, opts); // desktop fallback
+  } catch { /* ignore */ }
+}
+
+// Decide whether an incoming message deserves a notification
+function maybeNotify(m) {
+  if (!me || !m || m.sender_id === me.id) return;
+  const focused = !document.hidden && document.hasFocus();
+  if (m.room_id === active && focused) return;          // user is already reading it
+  const r = rooms[m.room_id];
+  const title = r && r.is_group ? `${m.sender_username} · ${r.name}` : `@${m.sender_username}`;
+  notify(title, m.content, m.room_id, 'room-' + m.room_id);
+}
+
+$('bell').onclick = async () => {
+  if (!canNotify) return toast('This browser does not support notifications.');
+  if (Notification.permission === 'denied')
+    return toast('Notifications are blocked. Allow them in your browser’s site settings.');
+
+  if (Notification.permission === 'default') {
+    const p = await Notification.requestPermission();
+    refreshBell();
+    if (p !== 'granted') return toast('Notifications not enabled.');
+  }
+
+  const reg = await swReady();
+  if (!reg) return toast('Service worker not ready. Reload and try again.');
+
+  try {
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+      });
+    }
+    const j = sub.toJSON();
+    const { error } = await sb.from('push_subscriptions').insert({
+      user_id: me.id,
+      endpoint: j.endpoint,
+      p256dh: j.keys.p256dh,
+      auth: j.keys.auth
+    });
+    if (error && error.code !== '23505') throw error;
+  } catch (err) {
+    console.error('Push subscribe failed:', err);
+    return toast('Could not enable push. Check console.');
+  }
+
+  notify('WhatChat', 'Push notifications are on! 🎉', null, 'test');
+  toast('Push notifications enabled');
+};
+
 /* ---------- Chat ---------- */
 async function openRoom(id) {
+  if (!rooms[id]) return;
   active = id; unread[id] = 0; renderList();
   const r = rooms[id];
   $('title').textContent = roomTitle(r);
@@ -241,11 +347,18 @@ function subscribe() {
   channel = sb.channel('whatchat')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async p => {
       if (!rooms[p.new.room_id]) await loadRooms();
+      maybeNotify(p.new);                                   // <-- ping the device
       pushMsg({ ...p.new, reactions: [] });
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'reactions' }, p => refreshReacts((p.new?.message_id) || (p.old?.message_id)))
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_members' }, () => loadRooms())
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, () => loadRequests())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, async p => {
+      await loadRequests();
+      if (p.eventType === 'INSERT' && p.new?.to_id === me.id) {
+        const q = requests.find(x => x.id === p.new.id);
+        notify('New chat request', q ? `@${q.from.username} wants to chat with you` : 'You have a new chat request', null, 'req-' + p.new.id);
+      }
+    })
     .subscribe();
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && me) { loadRooms(); loadRequests(); } });
@@ -277,7 +390,16 @@ $('groupForm').onsubmit = async e => {
 
 /* ---------- Start ---------- */
 (async () => {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // A notification was tapped while the app was already open
+    navigator.serviceWorker.addEventListener('message', async e => {
+      const id = e.data && e.data.room;
+      if (e.data?.type !== 'open-room' || !id || !me) return;
+      if (!rooms[id]) await loadRooms();
+      if (rooms[id]) openRoom(id);
+    });
+  }
   if (PLACEHOLDER) { $('auth').hidden = false; $('authErr').textContent = 'Paste your Supabase URL and anon key into app.js first.'; return; }
   const { data } = await sb.auth.getSession();
   if (data.session) boot(data.session.user); else showAuth();
