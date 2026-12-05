@@ -343,7 +343,7 @@ const canNotify = 'Notification' in window;
 
 function refreshBell() {
   const b = $('bell'); if (!b) return;
-  if (!canNotify) { b.hidden = true; return; }
+  if (!canNotify) { b.hidden = false; b.textContent = '🔕'; return; } // iPhone Safari tab: keep it visible so it can explain how to enable
   const p = Notification.permission;
   b.hidden = false;
   b.classList.toggle('on', p === 'granted');
@@ -394,7 +394,7 @@ async function ensurePush() {
 }
 
 $('bell').onclick = async () => {
-  if (!canNotify) return toast('This browser does not support notifications.');
+  if (!canNotify) return toast(/iPhone|iPad|iPod/.test(navigator.userAgent) ? 'iPhone: tap Share, then Add to Home Screen. Open WhatChat from the home screen and tap this bell.' : 'This browser does not support notifications.');
   if (Notification.permission === 'denied') return toast('Notifications are blocked.');
   if (Notification.permission === 'default') {
     const p = await Notification.requestPermission();

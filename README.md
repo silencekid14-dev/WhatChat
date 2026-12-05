@@ -46,7 +46,7 @@ Never put the `service_role` key, the database password or the VAPID private key
 ### 3. Host on GitHub Pages (free)
 
 1. Create a **Public** repository on GitHub named `whatchat`
-2. Upload: `index.html`, `style.css`, `app.js`, `manifest.json`, `sw.js`, `icon.svg`
+2. Upload: `index.html`, `style.css`, `app.js`, `manifest.json`, `sw.js`, `icon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`
 3. **Settings → Pages** → Source = **Deploy from a branch**, Branch = `main`, folder `/ (root)` → Save
 4. After about a minute the app is live at `https://YOURNAME.github.io/whatchat/`
 5. Supabase → **Authentication → URL Configuration**: set **Site URL** to that address and add it under **Redirect URLs**
@@ -111,7 +111,8 @@ Notes:
 | File | Purpose |
 |---|---|
 | `index.html`, `style.css`, `app.js` | The app (put your Supabase keys in `app.js`) |
-| `manifest.json`, `sw.js`, `icon.svg` | Installable app, offline cache, notifications |
+| `manifest.json`, `sw.js` | Installable app, offline cache, notifications |
+| `icon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` | App icon (iPhone and Android need the PNGs) |
 | `schema.sql` | Database tables and security (run first) |
 | `schema-update.sql` | Profiles, avatars, unread counts, push tables (run second) |
 | `supabase/functions/push/index.ts` | Sends push when the app is closed (not uploaded to GitHub Pages) |
