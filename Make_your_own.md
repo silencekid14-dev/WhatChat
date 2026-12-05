@@ -1,7 +1,7 @@
 # Make Your Own WhatChat
 
 > **Read [LICENSE.md](LICENSE.md) (the Ars License) first.**
-> WhatChat is © 2026 Lyan Angelus. This guide is for setting up a **private copy for testing, learning and preparing contributions**, or a copy you have **written permission** from Lyan Angelus to run. Running a public copy, redistributing the code, or any commercial use without a signed agreement is not allowed.
+> WhatChat is © 2026 Lyan Angelus. This guide is only for (1) contributors setting up **one private development copy to test a contribution**, as described in [CONTRIBUTING.md](CONTRIBUTING.md), and (2) people who hold **written permission** from Lyan Angelus. Running it just to try it, hosting it publicly, sharing it, or any commercial use without a signed agreement is not allowed, and breaking the license has serious legal and financial consequences.
 
 ---
 

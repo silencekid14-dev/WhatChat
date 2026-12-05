@@ -69,7 +69,8 @@ WhatChat is **source-visible, not open source**. This table is a short summary o
 | Read the code | Yes |
 | Fork on GitHub to send a contribution | Yes |
 | Send a pull request or report a bug | Yes, welcome |
-| Run a private copy to learn, test or build a contribution | Yes |
+| Run one private copy only to test a contribution you are preparing (delete it within 30 days after) | Yes |
+| Run it just to try it, study it, show it or use it with friends | **No** |
 | Copy, reuse or take parts of the code | **No** |
 | Host a public copy, mirror it or share it | **No** |
 | Rebrand it, re-skin it or build a lookalike | **No** |
@@ -77,17 +78,19 @@ WhatChat is **source-visible, not open source**. This table is a short summary o
 | Use the WhatChat name or logo | **No** |
 | Use it commercially in any way | **Only with a written deal with Lyan Angelus** |
 
-Breaking the license has serious consequences, including a stated US$3,000,000 in agreed damages and possible referral to law enforcement. See the license for details.
+Breaking the license has serious consequences, including a stated US$3,000,000 in agreed damages (plus US$10,000 for each further day), takedowns, deletion of all copies and possible referral to law enforcement. See the license for details.
 
 ## Contributing
 
 Contributions are welcome.
 
-1. Fork the repository on GitHub.
-2. Make your change in your fork.
-3. Open a pull request describing what you changed and why.
+Read **[CONTRIBUTING.md](CONTRIBUTING.md)** first. In short:
 
-By submitting a contribution you agree to the contribution terms in [Section 7 of the Ars License](LICENSE.md). In short: it must be your own original work, and Lyan Angelus may use, change and relicense it as part of WhatChat. Please don't copy code from other projects into a contribution.
+1. Fork the repository on GitHub.
+2. Make your change in your fork and test it in a private copy.
+3. Open a pull request with a signed-off commit and the sign-off sentence.
+
+By submitting a contribution you agree to the contribution terms in [Section 7 of the Ars License](LICENSE.md). It must be your own original work, it becomes the property of Lyan Angelus, and you must delete your fork and test copy within 30 days after the pull request closes. Do not copy code from other projects into a contribution.
 
 Found a security problem? Please report it privately to Lyan Angelus rather than posting it publicly.
 
