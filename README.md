@@ -1,119 +1,118 @@
-# WhatChat
+<div align="center">
 
-Lightweight text messaging with @usernames. No phone number needed.
+# WhatChat™
 
-Live example (after you deploy): `https://YOURNAME.github.io/whatchat/`
+**Text your people. No phone number needed.**
+
+Version 1.0.0 · Created by **Lyan Angelus**
+
+© 2026 Lyan Angelus. All rights reserved. Licensed under the [Ars License](LICENSE.md).
+
+</div>
 
 ---
+
+## What is WhatChat?
+
+WhatChat is a fast, lightweight messaging app that runs in any browser and installs like a normal app on Windows, Android and iPhone. You sign up with just a `@username` and a password, so no phone number and no email are needed. It is built to stay small, quick and private.
 
 ## Features
 
-- Sign up / log in with just a username + password
-- Private 1-on-1 chats (send a request first) and group chats
-- Real-time messages, permanent history, emoji reactions
-- Profiles: picture, bio, username change (old messages show the new name)
-- Online dot, "is typing...", unread counters and app badge
-- Notifications, including when the app is closed (Web Push)
-- Installable app (Windows, Android, iPhone) that updates itself
+**Accounts**
+- Sign up and log in with a unique `@username` (letters, numbers, underscores)
+- Stay logged in across refreshes, with a Log out button
+- Guest chat links, with a limited number of messages until the guest claims a username
 
----
+**Chatting**
+- Private 1-on-1 chats, started by a chat request the other person accepts
+- Group chats with member tags, a member list and the sender shown on each message
+- Real-time delivery, with permanent message history saved in the cloud
+- Exact date and time on every message
+- Emoji reactions, in 1-on-1 chats and groups
+- Voice notes
+- Edit and delete your own messages
+- Text formatting: **bold**, _italic_, ~~strikethrough~~ and `code`
+- Typing indicator, online dot and unread counters
 
-## Setup
+**Profiles**
+- Profile picture, bio and changeable username
+- Old messages always show a person's current username
+- Tap a chat header to see someone's profile and local time
 
-### 1. Create a free Supabase project
+**Notifications**
+- Push notifications that work even when the app is closed
+- Unread-message badge on the app icon
+- Tap a notification to jump straight to that chat
 
-1. Go to [supabase.com](https://supabase.com) → sign up → **New project**
-2. Open **SQL Editor** → **New query**
-3. Paste all of `schema.sql` → **Run**
-4. New query again → paste all of `schema-update.sql` → **Run** (always **after** `schema.sql`; safe to run again)
-5. **Authentication → Sign In / Providers → Email**: keep **Enable email provider** ON and turn **Confirm email** OFF → **Save**
-6. (Recommended) Turn **Enable magic links and email OTP** OFF
-7. **Project Settings → API**: copy the **Project URL** and the **publishable key** (the older **anon public** key also works)
+**App experience**
+- Installable app (PWA) for Windows, Android and iPhone
+- Updates itself with no reinstall
+- Light and dark mode, and a layout that fits phones and desktops
+- Minimal memory use, with no heavy frameworks
 
-> Why turn Confirm email off? WhatChat uses fake emails (`username@whatchat.app`), so no confirmation email can ever arrive.
+## Built with
 
-### 2. Paste your keys
+- Plain HTML, CSS and JavaScript (no frontend framework)
+- [Supabase](https://supabase.com): PostgreSQL, Auth, Realtime, Storage and Edge Functions
+- Web Push (VAPID) and a Service Worker for notifications and offline support
 
-At the top of `app.js`:
+## Get it running
 
-```js
-const SUPABASE_URL = 'https://YOUR_PROJECT.supabase.co';
-const SUPABASE_ANON_KEY = 'your-publishable-key-here';
-```
+See **[Make_your_own.md](Make_your_own.md)** for the full setup guide. Read the [Ars License](LICENSE.md) first, because it decides what you may and may not do with this code.
 
-Never put the `service_role` key, the database password or the VAPID private key in any file you upload.
+## License at a glance
 
-### 3. Host on GitHub Pages (free)
+WhatChat is **source-visible, not open source**. This table is a short summary only. The full text in [LICENSE.md](LICENSE.md) is what counts.
 
-1. Create a **Public** repository on GitHub named `whatchat`
-2. Upload: `index.html`, `style.css`, `app.js`, `manifest.json`, `sw.js`, `icon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`
-3. **Settings → Pages** → Source = **Deploy from a branch**, Branch = `main`, folder `/ (root)` → Save
-4. After about a minute the app is live at `https://YOURNAME.github.io/whatchat/`
-5. Supabase → **Authentication → URL Configuration**: set **Site URL** to that address and add it under **Redirect URLs**
-
-**Updating later:** upload the changed files to the same repository. Open apps pick up the new version by themselves (a reload happens when you are not typing). You do not need to edit `sw.js`.
-
----
-
-## Notifications when the app is closed (push)
-
-Without this, alerts only appear while WhatChat is open or running in the background. Setting it up takes about 10 minutes and uses only the Supabase website.
-
-**A. Push keys.** `app.js` already contains a public key (`VAPID_PUBLIC_KEY`). You need its matching private key. If you do not have it, run `node generate-vapid.js` on your PC, then:
-- put the new **public** key into `VAPID_PUBLIC_KEY` in `app.js`
-- keep the private key and the webhook secret for step B (they are never uploaded to GitHub)
-
-**B. Secrets.** Supabase → **Edge Functions → Secrets** → add:
-
-| Name | Value |
+| You want to… | Allowed? |
 |---|---|
-| `VAPID_PUBLIC_KEY` | the public key from `app.js` |
-| `VAPID_PRIVATE_KEY` | the matching private key |
-| `VAPID_SUBJECT` | `mailto:you@example.com` (your real email) |
-| `WEBHOOK_SECRET` | any long random text |
+| Read the code | Yes |
+| Fork on GitHub to send a contribution | Yes |
+| Send a pull request or report a bug | Yes, welcome |
+| Run a private copy to learn, test or build a contribution | Yes |
+| Copy, reuse or take parts of the code | **No** |
+| Host a public copy, mirror it or share it | **No** |
+| Rebrand it, re-skin it or build a lookalike | **No** |
+| Use it to train AI models | **No** |
+| Use the WhatChat name or logo | **No** |
+| Use it commercially in any way | **Only with a written deal with Lyan Angelus** |
 
-**C. Function.** **Edge Functions → Deploy a new function → Via Editor**. Name it `push`, paste all of `supabase/functions/push/index.ts`, and deploy. Open the function's settings and turn **Verify JWT** OFF (the function checks its own `WEBHOOK_SECRET` instead).
-With the CLI instead: `supabase functions deploy push --no-verify-jwt`
+Breaking the license has serious consequences, including a stated US$3,000,000 in agreed damages and possible referral to law enforcement. See the license for details.
 
-**D. Webhooks.** **Database → Webhooks → Create a new hook**, twice:
-1. Name `push_messages`, table `messages`, event **Insert**, type **Supabase Edge Functions**, function `push`, add HTTP header `x-webhook-secret` = your `WEBHOOK_SECRET`
-2. Same again with name `push_requests` and table `requests`
+## Contributing
 
-**E. Turn it on in the app.** Each person taps the 🔕 bell once on each device and allows notifications. Test: close the app fully, then send yourself a message from a second account.
+Contributions are welcome.
 
-Notes:
-- **iPhone:** push only works after **Add to Home Screen** (iOS 16.4 or newer), then open it from the home screen and tap the bell.
-- Dead devices (uninstalled, blocked) are removed automatically.
+1. Fork the repository on GitHub.
+2. Make your change in your fork.
+3. Open a pull request describing what you changed and why.
+
+By submitting a contribution you agree to the contribution terms in [Section 7 of the Ars License](LICENSE.md). In short: it must be your own original work, and Lyan Angelus may use, change and relicense it as part of WhatChat. Please don't copy code from other projects into a contribution.
+
+Found a security problem? Please report it privately to Lyan Angelus rather than posting it publicly.
+
+## Commercial and business enquiries
+
+Want to use WhatChat commercially, license it, partner on it or invest in it? **Talk to the creator first.** Contact Lyan Angelus through the contact details on the GitHub profile that owns this repository. No commercial right exists until a written agreement is signed by both sides.
+
+## Trademarks
+
+**WhatChat™**, the WhatChat chat-bubble logo and **Ars License** are trademarks and brand names of Lyan Angelus. You may not use them, or anything confusingly similar, for your own products, domains, social media accounts or app store listings. See [Section 8 of the license](LICENSE.md).
+
+## Third-party software
+
+WhatChat uses third-party components, such as `@supabase/supabase-js` and `web-push`, which keep their own licenses. The Ars License does not change those.
+
+## Version history
+
+| Version | What's new |
+|---|---|
+| **1.0.0** | First full release: accounts, 1-on-1 and group chats, realtime messages, reactions, profiles and pictures, voice notes, edit/delete, push notifications with unread badge, installable app |
 
 ---
 
-## Install as an app
+<div align="center">
 
-- **Windows / Chrome / Edge**: open the site → install icon in the address bar
-- **Android**: Chrome menu → **Install app** / **Add to Home screen**
-- **iPhone**: Safari → Share → **Add to Home Screen**
+**WhatChat™** is made by **Lyan Angelus**. © 2026 All rights reserved.
 
-## Testing
-
-1. Create two accounts (use a private window for the second one)
-2. Type the other `@username`, send a request, accept it on the other account
-3. Chat, react to a message, change a username and check the old messages show the new name
-
-## Notes
-
-- Messages are stored in your Supabase database and are never deleted by the app
-- Free Supabase projects pause after a week of inactivity; click **Restore** in the dashboard
-- Profile pictures are limited to 50 MB; smaller pictures load faster for everyone
-- "Email rate limit exceeded" means **Confirm email** is still ON
-
-## Files
-
-| File | Purpose |
-|---|---|
-| `index.html`, `style.css`, `app.js` | The app (put your Supabase keys in `app.js`) |
-| `manifest.json`, `sw.js` | Installable app, offline cache, notifications |
-| `icon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` | App icon (iPhone and Android need the PNGs) |
-| `schema.sql` | Database tables and security (run first) |
-| `schema-update.sql` | Profiles, avatars, unread counts, push tables (run second) |
-| `supabase/functions/push/index.ts` | Sends push when the app is closed (not uploaded to GitHub Pages) |
-| `generate-vapid.js` | Makes push keys on your PC if you need new ones |
+</div>
