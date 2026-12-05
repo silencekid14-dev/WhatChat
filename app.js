@@ -11,18 +11,19 @@ const NAME_RE = /^[a-z0-9_]{3,20}$/;
 let me = null, rooms = {}, unread = {}, requests = [], active = null, msgs = [], channel = null, signup = false;
 let typingChannel = null, typingTimer = null, lastTypingSent = 0, heartbeat = null;
 
-// New state variables
 let editingMsg = null;
 let selectedMsg = null;
 let mediaRecorder = null;
 let audioChunks = [];
 let isRecording = false;
 
+// FIX: Added proper 'html' rendering support
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const k in props) {
     if (k === 'class') e.className = props[k];
     else if (k === 'style') e.style.cssText = props[k];
+    else if (k === 'html') e.innerHTML = props[k]; 
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), props[k]);
     else e.setAttribute(k, props[k]);
   }
@@ -57,7 +58,7 @@ function avatarHtml(name, url, size = 42, online = false) {
   return h('div', { class: 'ava-container' }, ava, h('span', { class: 'online-dot' }));
 }
 
-/* ---------- Markdown Parsing ---------- */
+/* ---------- Markdown ---------- */
 function parseMarkdown(text) {
   if (!text) return '';
   let html = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -67,6 +68,8 @@ function parseMarkdown(text) {
   html = html.replace(/`(.*?)`/g, '<code>$1</code>');
   return html;
 }
+// Strips markdown for the sidebar preview
+const stripMarkdown = text => text ? text.replace(/[*_~`]/g, '') : '';
 
 /* ---------- Auth ---------- */
 function setMode(up) {
@@ -159,7 +162,6 @@ async function boot(user) {
       const dm = Object.values(rooms).find(r => !r.is_group && r.members.some(m => m.id === p.id));
       if (dm) openRoom(dm.id);
       else {
-        // Create a DM automatically for guests
         const { data, error } = await sb.rpc('create_group', { gname: ' ', usernames: [targetUser] });
         if (!error) { await loadRooms(); openRoom(data); }
       }
@@ -168,7 +170,7 @@ async function boot(user) {
   }
 }
 
-/* ---------- Guest Claim Flow ---------- */
+/* ---------- Guest Claim ---------- */
 $('claimBtn').onclick = () => $('claimDlg').showModal();
 $('claimCancel').onclick = () => $('claimDlg').close();
 $('claimForm').onsubmit = async e => {
@@ -320,7 +322,7 @@ async function loadRooms() {
 
     const [{ data: all }, { data: last }] = await Promise.all([
       sb.from('room_members').select('room_id,user_id,profiles(username, avatar_url, bio, last_seen, timezone)').in('room_id', ids),
-      sb.from('messages').select('room_id,sender_id,content,sender_username,created_at').in('room_id', ids).order('created_at', { ascending: false }).limit(400)
+      sb.from('messages').select('room_id,sender_id,content,sender_username,created_at,audio_url').in('room_id', ids).order('created_at', { ascending: false }).limit(400)
     ]);
     (all || []).forEach(m => next[m.room_id].members.push({ 
       id: m.user_id, 
@@ -356,7 +358,9 @@ function renderList() {
   
   arr.forEach(r => {
     const t = roomTitle(r), n = unread[r.id] || 0;
-    const prev = r.last ? (r.is_group ? nameOf(r.id, r.last.sender_id, r.last.sender_username) + ': ' : '') + r.last.content : 'No messages yet';
+    // FIX: Strips asterisks for the preview, and handles audio notes
+    const rawPrev = r.last ? (r.last.content ? stripMarkdown(r.last.content) : (r.last.audio_url ? '🎤 Voice note' : '')) : '';
+    const prev = r.last ? (r.is_group ? nameOf(r.id, r.last.sender_id, r.last.sender_username) + ': ' : '') + rawPrev : 'No messages yet';
     
     const isGroup = r.is_group;
     const otherUser = other(r);
@@ -415,7 +419,6 @@ $('search').onsubmit = async e => {
 
 /* ---------- Notifications ---------- */
 const canNotify = 'Notification' in window;
-
 function refreshBell() {
   const b = $('bell'); if (!b) return;
   if (!canNotify) { b.hidden = false; b.textContent = '🔕'; return; }
@@ -469,7 +472,7 @@ async function ensurePush() {
 }
 
 $('bell').onclick = async () => {
-  if (!canNotify) return toast(/iPhone|iPad|iPod/.test(navigator.userAgent) ? 'iPhone: tap Share, then Add to Home Screen. Open WhatChat from the home screen and tap this bell.' : 'This browser does not support notifications.');
+  if (!canNotify) return toast(/iPhone|iPad|iPod/.test(navigator.userAgent) ? 'iPhone: tap Share, then Add to Home Screen.' : 'This browser does not support notifications.');
   if (Notification.permission === 'denied') return toast('Notifications are blocked.');
   if (Notification.permission === 'default') {
     const p = await Notification.requestPermission();
@@ -481,7 +484,7 @@ $('bell').onclick = async () => {
   toast('Push notifications enabled');
 };
 
-/* ---------- User Slideout Profile ---------- */
+/* ---------- Slideout Profile ---------- */
 function openUserProfile(user) {
   if (!user) return;
   $('slideoutName').textContent = '@' + user.username;
@@ -570,7 +573,7 @@ function addMsg(m, day) {
   
   const el = h('div', { class: 'msg ' + (mine ? 'mine' : 'theirs'), 'data-id': m.id },
     group && !mine ? h('div', { class: 'who' }, '@' + nameOf(m.room_id, m.sender_id, m.sender_username)) : null,
-    m.audio_url ? h('audio', { src: m.audio_url, controls: true }) : null,
+    m.audio_url ? h('audio', { src: m.audio_url, controls: true, style: 'max-width:100%; height:36px; margin-top:4px;' }) : null,
     m.content ? h('div', { class: 'txt', html: contentHtml }) : null,
     h('div', { class: 'meta' }, 
       m.edited_at ? h('span', { class: 'edited' }, '(edited)') : null,
@@ -580,10 +583,10 @@ function addMsg(m, day) {
     h('div', { class: 'chips' })
   );
   
-  // Action Menu for Edit/Delete
+  // Action Menu Listeners
   el.addEventListener('contextmenu', (e) => { e.preventDefault(); showMsgMenu(e, m, mine); });
   let pressTimer;
-  el.addEventListener('touchstart', (e) => { pressTimer = setTimeout(() => { showMsgMenu(e, m, mine); }, 600); });
+  el.addEventListener('touchstart', (e) => { pressTimer = setTimeout(() => { showMsgMenu(e, m, mine); }, 600); }, { passive: true });
   el.addEventListener('touchend', () => clearTimeout(pressTimer));
   el.addEventListener('touchmove', () => clearTimeout(pressTimer));
   
@@ -619,15 +622,20 @@ async function refreshReacts(mid) {
 
 /* ---------- Message Actions (Edit/Delete) ---------- */
 function showMsgMenu(e, m, mine) {
-  if (!mine) return; // Can only edit/delete your own
+  if (!mine) return;
   selectedMsg = m;
   const menu = $('msgMenu');
   menu.hidden = false;
   
-  const x = e.touches ? e.touches[0].clientX : e.clientX;
-  const y = e.touches ? e.touches[0].clientY : e.clientY;
-  menu.style.left = `${Math.min(x, window.innerWidth - 120)}px`;
-  menu.style.top = `${Math.min(y, window.innerHeight - 100)}px`;
+  let x = e.touches ? e.touches[0].clientX : e.clientX;
+  let y = e.touches ? e.touches[0].clientY : e.clientY;
+  
+  // Keep menu inside screen bounds
+  if (x > window.innerWidth - 130) x = window.innerWidth - 130;
+  if (y > window.innerHeight - 100) y = window.innerHeight - 100;
+
+  menu.style.left = `${x}px`;
+  menu.style.top = `${y}px`;
 }
 
 document.addEventListener('click', (e) => {
@@ -676,7 +684,7 @@ $('menuDelete').onclick = async () => {
   await sb.from('messages').delete().eq('id', id);
 };
 
-/* ---------- Toolbar & Emoji (Composer) ---------- */
+/* ---------- Toolbar & Emoji ---------- */
 document.querySelectorAll('.tool[data-md]').forEach(btn => {
   btn.onclick = () => {
     const md = btn.dataset.md;
@@ -753,7 +761,7 @@ $('recordBtn').onclick = async () => {
   }
 };
 
-/* ---------- Composer Sending & Editing ---------- */
+/* ---------- Composer Send/Edit ---------- */
 const box = $('box');
 const sync = () => { 
   $('send').disabled = !box.value.trim() && !editingMsg; 
@@ -840,7 +848,6 @@ function subscribe() {
       pushMsg({ ...p.new, reactions: [] });
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, p => {
-      if (p.new.deleted_at) return; // soft delete if implemented later
       const m = msgs.find(x => x.id === p.new.id);
       if (m) {
         m.content = p.new.content;
@@ -931,7 +938,7 @@ $('groupForm').onsubmit = async e => {
       if (rooms[id]) openRoom(id);
     });
   }
-  if (PLACEHOLDER) { $('auth').hidden = false; $('authErr').textContent = 'Paste your Supabase URL and anon key into app.js first.'; return; }
+  if (PLACEHOLDER) { $('auth').hidden = false; $('authErr').textContent = 'Paste your Supabase keys in app.js'; return; }
   
   const { data } = await sb.auth.getSession();
   if (data.session) {
@@ -942,7 +949,7 @@ $('groupForm').onsubmit = async e => {
     
     if (targetUser) {
       const { data: authData, error: authErr } = await sb.auth.signInAnonymously();
-      if (authErr) { showAuth(); toast('Anonymous sign-in is disabled. Enable it in Supabase.'); return; }
+      if (authErr) { showAuth(); toast('Anonymous sign-in is disabled.'); return; }
       
       const guestName = `guest_${Math.floor(Math.random() * 9000) + 1000}`;
       await sb.from('profiles').update({ username: guestName, is_guest: true }).eq('id', authData.user.id);
