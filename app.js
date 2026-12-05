@@ -11,6 +11,13 @@ const NAME_RE = /^[a-z0-9_]{3,20}$/;
 let me = null, rooms = {}, unread = {}, requests = [], active = null, msgs = [], channel = null, signup = false;
 let typingChannel = null, typingTimer = null, lastTypingSent = 0, heartbeat = null;
 
+// New state variables
+let editingMsg = null;
+let selectedMsg = null;
+let mediaRecorder = null;
+let audioChunks = [];
+let isRecording = false;
+
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const k in props) {
@@ -38,10 +45,9 @@ const VAPID_PUBLIC_KEY = 'BMzR0bcT4dbefdJ2KQVKuO7Y-6ylNW-egJAu94ZzadV5n9dWhejubT
 
 function isOnline(ts) {
   if (!ts) return false;
-  return (Date.now() - new Date(ts).getTime()) < 5 * 60 * 1000; // Online if active in last 5 mins
+  return (Date.now() - new Date(ts).getTime()) < 5 * 60 * 1000;
 }
 
-// Updated Avatar Helper with Green Dot support
 function avatarHtml(name, url, size = 42, online = false) {
   const ava = url 
     ? h('img', { src: url, class: 'ava', style: `width:${size}px;height:${size}px`, alt: name }) 
@@ -49,6 +55,17 @@ function avatarHtml(name, url, size = 42, online = false) {
   
   if (!online) return ava;
   return h('div', { class: 'ava-container' }, ava, h('span', { class: 'online-dot' }));
+}
+
+/* ---------- Markdown Parsing ---------- */
+function parseMarkdown(text) {
+  if (!text) return '';
+  let html = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  html = html.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
+  html = html.replace(/_(.*?)_/g, '<i>$1</i>');
+  html = html.replace(/~~(.*?)~~/g, '<s>$1</s>');
+  html = html.replace(/`(.*?)`/g, '<code>$1</code>');
+  return html;
 }
 
 /* ---------- Auth ---------- */
@@ -73,7 +90,7 @@ $('authForm').onsubmit = async e => {
   if (signup) {
     res = await sb.auth.signUp({ email, password: p, options: { data: { username: u } } });
     if (res.error) err.textContent = /database|already|registered/i.test(res.error.message) ? `@${u} is taken. Try another username.` : res.error.message;
-    else if (!res.data.session) err.textContent = 'Account created. In Supabase, turn off "Confirm email" (see README), then log in.';
+    else if (!res.data.session) err.textContent = 'Account created. Check your email settings.';
   } else {
     res = await sb.auth.signInWithPassword({ email, password: p });
     if (res.error) err.textContent = 'Wrong username or password.';
@@ -86,10 +103,7 @@ $('logout').onclick = async () => {
   try {
     const reg = await swReady();
     const sub = reg && await reg.pushManager.getSubscription();
-    if (sub) {
-      await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
-      await sub.unsubscribe();
-    }
+    if (sub) { await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
   } catch { /* ignore */ }
   await sb.auth.signOut();
 };
@@ -102,34 +116,99 @@ function showAuth() {
   $('userSlideout').classList.remove('open'); $('app').classList.remove('chat-open');
   $('chat').hidden = true; $('placeholder').hidden = false;
   $('app').hidden = true; $('auth').hidden = false; $('p').value = '';
+  $('guestBanner').hidden = true; document.body.classList.remove('guest');
+  cancelEdit();
 }
 sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') showAuth(); });
 
 async function boot(user) {
-  const { data: prof } = await sb.from('profiles').select('id,username,avatar_url,bio,last_seen,timezone').eq('id', user.id).single();
+  const { data: prof } = await sb.from('profiles').select('*').eq('id', user.id).single();
   if (!prof) { await sb.auth.signOut(); return toast('Profile missing. Did you run schema.sql?'); }
   me = prof;
   
-  // Set heartbeat and timezone
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   await sb.from('profiles').update({ last_seen: new Date().toISOString(), timezone: tz }).eq('id', me.id);
   
   renderMe();
   $('auth').hidden = true; $('app').hidden = false;
+  
+  if (me.is_guest) {
+    $('guestBanner').hidden = false;
+    $('guestName').textContent = '@' + me.username;
+    document.body.classList.add('guest');
+  }
+
   await Promise.all([loadRooms(), loadRequests()]);
   refreshBell();
   if (canNotify && Notification.permission === 'granted') ensurePush().catch(() => {});
   subscribe();
   
-  // Heartbeat interval (every 2 minutes)
   clearInterval(heartbeat);
   heartbeat = setInterval(async () => {
     if (me) await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', me.id);
   }, 120000);
 
-  const want = new URL(location.href).searchParams.get('room');
+  const url = new URL(location.href);
+  const want = url.searchParams.get('room');
   if (want && rooms[want]) { openRoom(want); history.replaceState(null, '', location.pathname); }
+  
+  const targetUser = url.searchParams.get('chat');
+  if (targetUser) {
+    const { data: p } = await sb.from('profiles').select('id').eq('username', targetUser).single();
+    if (p) {
+      const dm = Object.values(rooms).find(r => !r.is_group && r.members.some(m => m.id === p.id));
+      if (dm) openRoom(dm.id);
+      else {
+        // Create a DM automatically for guests
+        const { data, error } = await sb.rpc('create_group', { gname: ' ', usernames: [targetUser] });
+        if (!error) { await loadRooms(); openRoom(data); }
+      }
+    }
+    history.replaceState(null, '', location.pathname);
+  }
 }
+
+/* ---------- Guest Claim Flow ---------- */
+$('claimBtn').onclick = () => $('claimDlg').showModal();
+$('claimCancel').onclick = () => $('claimDlg').close();
+$('claimForm').onsubmit = async e => {
+  e.preventDefault();
+  const newName = clean($('claimUser').value);
+  const pass = $('claimPass').value;
+  const err = $('claimErr');
+  err.textContent = '';
+  if (!NAME_RE.test(newName)) return err.textContent = 'Invalid username.';
+  
+  $('claimForm').querySelector('button[type="submit"]').disabled = true;
+  const email = `${newName}@whatchat.app`;
+
+  const { error: authErr } = await sb.auth.updateUser({ email, password: pass });
+  if (authErr) {
+    err.textContent = authErr.message.includes('registered') ? 'Username taken.' : authErr.message;
+    $('claimForm').querySelector('button[type="submit"]').disabled = false;
+    return;
+  }
+
+  const { error: dbErr } = await sb.from('profiles').update({ username: newName, is_guest: false }).eq('id', me.id);
+  if (dbErr) {
+    err.textContent = 'Database error. Try another username.';
+    $('claimForm').querySelector('button[type="submit"]').disabled = false;
+    return;
+  }
+
+  me.username = newName;
+  me.is_guest = false;
+  renderMe();
+  $('guestBanner').hidden = true;
+  document.body.classList.remove('guest');
+  $('claimDlg').close();
+  toast('Account claimed successfully!');
+};
+
+$('copyLinkBtn').onclick = () => {
+  const url = `${location.origin}${location.pathname}?chat=${me.username}`;
+  navigator.clipboard.writeText(url).then(() => toast('Chat link copied!')).catch(() => toast('Failed to copy'));
+};
 
 function renderMe() {
   $('meName').textContent = '@' + me.username;
@@ -152,7 +231,6 @@ function drawProfilePreview() {
   $('removeBtn').hidden = !me.avatar_url;
 }
 
-// Save Name and Bio
 $('saveProfileBtn').onclick = async () => {
   const newName = clean($('profNameInput').value);
   const newBio = $('profBioInput').value.trim();
@@ -175,7 +253,6 @@ $('saveProfileBtn').onclick = async () => {
   $('profileDlg').close();
 };
 
-// Upload with OLD IMAGE DELETION
 $('uploadBtn').onclick = () => $('avatarInput').click();
 $('avatarInput').onchange = async e => {
   const file = e.target.files[0];
@@ -184,8 +261,6 @@ $('avatarInput').onchange = async e => {
   $('profErr').textContent = 'Uploading...';
   try {
     const oldUrl = me.avatar_url;
-
-    // 2. Upload new image
     const ext = file.name.split('.').pop() || 'png';
     const path = `${me.id}/${Date.now()}.${ext}`;
     const { error: upErr } = await sb.storage.from('avatars').upload(path, file);
@@ -193,7 +268,6 @@ $('avatarInput').onchange = async e => {
     
     const { data: { publicUrl } } = sb.storage.from('avatars').getPublicUrl(path);
     
-    // 3. Update database
     const { error: dbErr } = await sb.from('profiles').update({ avatar_url: publicUrl }).eq('id', me.id);
     if (dbErr) throw dbErr;
     const oldPath = oldUrl && oldUrl.split('/avatars/')[1];
@@ -232,7 +306,7 @@ $('removeBtn').onclick = async () => {
   }
 };
 
-/* ---------- Data ---------- */
+/* ---------- Data & Rooms ---------- */
 async function loadRooms() {
   const { data: mem } = await sb.from('room_members').select('room_id, last_read_at, rooms(id,name,is_group,created_at)').eq('user_id', me.id);
   const next = {};
@@ -275,7 +349,6 @@ const other = r => r.members.find(m => m.id !== me.id);
 const nameOf = (roomId, userId, fallback) => rooms[roomId]?.members.find(x => x.id === userId)?.username || fallback;
 const roomTitle = r => r.is_group ? r.name : '@' + (other(r)?.username || 'unknown');
 
-/* ---------- Sidebar ---------- */
 function renderList() {
   const list = $('list'); list.replaceChildren();
   const arr = Object.values(rooms).sort((a, b) => new Date(b.last?.created_at || b.created_at) - new Date(a.last?.created_at || a.created_at));
@@ -304,6 +377,7 @@ function renderList() {
   }
   document.title = total ? `(${total}) WhatChat` : 'WhatChat';
 }
+
 function renderReqs() {
   const box = $('reqs'); box.replaceChildren();
   requests.forEach(q => {
@@ -316,6 +390,7 @@ function renderReqs() {
   });
   $('empty').hidden = Object.keys(rooms).length > 0 || requests.length > 0;
 }
+
 async function accept(id) {
   const { data, error } = await sb.rpc('accept_request', { rid: id });
   if (error) return toast(error.message);
@@ -343,7 +418,7 @@ const canNotify = 'Notification' in window;
 
 function refreshBell() {
   const b = $('bell'); if (!b) return;
-  if (!canNotify) { b.hidden = false; b.textContent = '🔕'; return; } // iPhone Safari tab: keep it visible so it can explain how to enable
+  if (!canNotify) { b.hidden = false; b.textContent = '🔕'; return; }
   const p = Notification.permission;
   b.hidden = false;
   b.classList.toggle('on', p === 'granted');
@@ -372,7 +447,7 @@ function maybeNotify(m) {
   const r = rooms[m.room_id];
   const who = nameOf(m.room_id, m.sender_id, m.sender_username);
   const title = r && r.is_group ? `${who} · ${r.name}` : `@${who}`;
-  notify(title, m.content, m.room_id, 'room-' + m.room_id);
+  notify(title, m.content || 'New voice note', m.room_id, 'room-' + m.room_id);
 }
 
 function sameKey(sub) {
@@ -381,7 +456,7 @@ function sameKey(sub) {
   const want = urlBase64ToUint8Array(VAPID_PUBLIC_KEY), have = new Uint8Array(cur);
   return want.length === have.length && want.every((b, i) => b === have[i]);
 }
-// Subscribes this device and saves it to your account (needed so the server can push to it).
+
 async function ensurePush() {
   const reg = await swReady();
   if (!reg || !reg.pushManager) throw new Error('Push not supported');
@@ -413,7 +488,6 @@ function openUserProfile(user) {
   $('slideoutBio').textContent = user.bio || 'No bio yet.';
   $('slideoutAva').replaceChildren(avatarHtml(user.username, user.avatar_url, 100));
   
-  // FIXED TIMEZONE LOGIC HERE:
   const now = new Date();
   const opts = { hour: '2-digit', minute: '2-digit' };
   if (user.timezone) opts.timeZone = user.timezone;
@@ -423,7 +497,6 @@ function openUserProfile(user) {
     const tzStr = user.timezone ? user.timezone.split('/').pop().replace('_', ' ') : 'Local time';
     $('slideoutTime').textContent = `${timeStr} (${tzStr})`;
   } catch (e) {
-    // Fallback in case of an invalid timezone string
     $('slideoutTime').textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
@@ -432,38 +505,36 @@ function openUserProfile(user) {
 
 $('closeSlideout').onclick = () => $('userSlideout').classList.remove('open');
 
-/* ---------- Chat & Typing ---------- */
+/* ---------- Chat & Editing ---------- */
 async function openRoom(id) {
   if (!rooms[id]) return;
   active = id; unread[id] = 0; renderList();
   sb.from('room_members').update({ last_read_at: new Date().toISOString() }).match({ room_id: id, user_id: me.id }).then();
   
-  // Setup Typing Channel
   if (typingChannel) sb.removeChannel(typingChannel);
   $('typing').hidden = true;
   typingChannel = sb.channel('typing-' + id)
     .on('broadcast', { event: 'typing' }, payload => {
       if (payload.payload.user_id === me.id) return;
-      // textContent-style rendering: a room member can send anything in this broadcast, so never use innerHTML
       $('typing').replaceChildren(`@${String(payload.payload.username || '').slice(0, 20)} is typing`, h('span', {}, '.'), h('span', {}, '.'), h('span', {}, '.'));
       $('typing').hidden = false;
       clearTimeout(typingTimer);
       typingTimer = setTimeout(() => { $('typing').hidden = true; }, 3000);
-    })
-    .subscribe();
+    }).subscribe();
 
   const r = rooms[id];
   $('title').textContent = roomTitle(r);
   $('sub').textContent = r.is_group ? `${r.members.length} members: ` + r.members.map(m => '@' + m.username).join(', ') : 'Private 1-on-1 chat';
   
-  // Chat Header Avatar Setup
   if (!r.is_group) {
     const otherUser = other(r);
     $('chatAva').replaceChildren(avatarHtml(otherUser?.username, otherUser?.avatar_url, 32));
     $('chatHeaderProfile').onclick = () => openUserProfile(otherUser);
+    $('box').placeholder = `Message @${otherUser?.username || 'user'}`;
   } else {
     $('chatAva').replaceChildren(); 
     $('chatHeaderProfile').onclick = null;
+    $('box').placeholder = `Message ${r.name}`;
   }
 
   $('placeholder').hidden = true; $('chat').hidden = false; $('app').classList.add('chat-open');
@@ -477,36 +548,60 @@ async function openRoom(id) {
     if (data.length < 1000) break; from += 1000;
   }
   renderMsgs(); $('box').focus({ preventScroll: true });
+  cancelEdit();
 }
+
 function closeChat() { 
   active = null; $('chat').hidden = true; $('placeholder').hidden = false; $('app').classList.remove('chat-open'); renderList(); 
   $('userSlideout').classList.remove('open');
   if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
+  cancelEdit(); 
 }
 $('back').onclick = closeChat;
 
 function renderMsgs() { const box = $('msgs'); box.replaceChildren(); let day = ''; msgs.forEach(m => { day = addMsg(m, day); }); box.scrollTop = box.scrollHeight; }
+
 function addMsg(m, day) {
   const box = $('msgs'), group = rooms[m.room_id]?.is_group, mine = m.sender_id === me.id;
   const k = dayKey(m.created_at);
   if (k !== day) box.append(h('div', { class: 'day' }, new Date(m.created_at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })));
+  
+  const contentHtml = parseMarkdown(m.content);
+  
   const el = h('div', { class: 'msg ' + (mine ? 'mine' : 'theirs'), 'data-id': m.id },
     group && !mine ? h('div', { class: 'who' }, '@' + nameOf(m.room_id, m.sender_id, m.sender_username)) : null,
-    h('div', { class: 'txt' }, m.content),
-    h('div', { class: 'meta' }, fmt(m.created_at), h('button', { class: 'rx', 'aria-label': 'React', onclick: () => togglePicker(m, el) }, '☺')),
-    h('div', { class: 'chips' }));
+    m.audio_url ? h('audio', { src: m.audio_url, controls: true }) : null,
+    m.content ? h('div', { class: 'txt', html: contentHtml }) : null,
+    h('div', { class: 'meta' }, 
+      m.edited_at ? h('span', { class: 'edited' }, '(edited)') : null,
+      fmt(m.created_at), 
+      h('button', { class: 'rx', 'aria-label': 'React', onclick: (e) => { e.stopPropagation(); togglePicker(m, el); } }, '☺')
+    ),
+    h('div', { class: 'chips' })
+  );
+  
+  // Action Menu for Edit/Delete
+  el.addEventListener('contextmenu', (e) => { e.preventDefault(); showMsgMenu(e, m, mine); });
+  let pressTimer;
+  el.addEventListener('touchstart', (e) => { pressTimer = setTimeout(() => { showMsgMenu(e, m, mine); }, 600); });
+  el.addEventListener('touchend', () => clearTimeout(pressTimer));
+  el.addEventListener('touchmove', () => clearTimeout(pressTimer));
+  
   box.append(el); drawReacts(m, el);
   return k;
 }
+
 function drawReacts(m, el) {
   const c = el.querySelector('.chips'); c.replaceChildren();
   const by = {}; (m.reactions || []).forEach(r => (by[r.emoji] ||= []).push(r.user_id));
   Object.entries(by).forEach(([emo, us]) => c.append(h('button', { class: 'chip' + (us.includes(me.id) ? ' me' : ''), onclick: () => react(m, emo) }, `${emo} ${us.length}`)));
 }
+
 function togglePicker(m, el) {
   const old = el.querySelector('.picker'); if (old) return old.remove();
   el.append(h('div', { class: 'picker' }, EMOJIS.map(emo => h('button', { onclick: () => { react(m, emo); el.querySelector('.picker')?.remove(); } }, emo))));
 }
+
 async function react(m, emo) {
   m.reactions ||= [];
   const has = m.reactions.some(r => r.user_id === me.id && r.emoji === emo);
@@ -515,15 +610,156 @@ async function react(m, emo) {
   const q = has ? sb.from('reactions').delete().match({ message_id: m.id, user_id: me.id, emoji: emo }) : sb.from('reactions').insert({ message_id: m.id, user_id: me.id, emoji: emo });
   const { error } = await q; if (error) toast(error.message);
 }
+
 async function refreshReacts(mid) {
   const m = msgs.find(x => x.id === mid); if (!m) return;
   const { data } = await sb.from('messages').select('reactions(user_id,emoji)').eq('id', mid).single();
   if (data) { m.reactions = data.reactions; const el = document.querySelector(`[data-id="${mid}"]`); if (el) drawReacts(m, el); }
 }
 
-/* ---------- Composer ---------- */
+/* ---------- Message Actions (Edit/Delete) ---------- */
+function showMsgMenu(e, m, mine) {
+  if (!mine) return; // Can only edit/delete your own
+  selectedMsg = m;
+  const menu = $('msgMenu');
+  menu.hidden = false;
+  
+  const x = e.touches ? e.touches[0].clientX : e.clientX;
+  const y = e.touches ? e.touches[0].clientY : e.clientY;
+  menu.style.left = `${Math.min(x, window.innerWidth - 120)}px`;
+  menu.style.top = `${Math.min(y, window.innerHeight - 100)}px`;
+}
+
+document.addEventListener('click', (e) => {
+  if (!$('msgMenu').contains(e.target) && !e.target.closest('.msg')) {
+    $('msgMenu').hidden = true;
+  }
+  if (!e.target.closest('.picker') && !e.target.closest('.rx') && !e.target.closest('#composerEmojiPicker') && !e.target.closest('#emojiBtn')) {
+    document.querySelectorAll('.picker').forEach(p => p.remove());
+    const ce = document.getElementById('composerEmojiPicker'); if (ce) ce.remove();
+  }
+});
+
+$('menuEdit').onclick = () => {
+  if (!selectedMsg) return;
+  $('msgMenu').hidden = true;
+  editingMsg = selectedMsg;
+  $('box').value = editingMsg.content;
+  $('editPreview').hidden = false;
+  $('editText').textContent = editingMsg.content;
+  $('box').focus();
+  sync();
+};
+
+function cancelEdit() {
+  editingMsg = null;
+  $('editPreview').hidden = true;
+  $('box').value = '';
+  sync();
+}
+$('cancelEdit').onclick = cancelEdit;
+
+$('menuDelete').onclick = async () => {
+  if (!selectedMsg) return;
+  $('msgMenu').hidden = true;
+  if (!confirm('Delete this message?')) return;
+  
+  const id = selectedMsg.id;
+  msgs = msgs.filter(x => x.id !== id);
+  document.querySelector(`[data-id="${id}"]`)?.remove();
+  
+  if (selectedMsg.audio_url) {
+    const path = selectedMsg.audio_url.split('/voice-notes/')[1];
+    if (path) sb.storage.from('voice-notes').remove([path]).catch(console.error);
+  }
+  
+  await sb.from('messages').delete().eq('id', id);
+};
+
+/* ---------- Toolbar & Emoji (Composer) ---------- */
+document.querySelectorAll('.tool[data-md]').forEach(btn => {
+  btn.onclick = () => {
+    const md = btn.dataset.md;
+    const start = $('box').selectionStart;
+    const end = $('box').selectionEnd;
+    const text = $('box').value;
+    const before = text.substring(0, start);
+    const after = text.substring(end);
+    const selected = text.substring(start, end);
+    $('box').value = before + md + selected + md + after;
+    $('box').focus();
+    $('box').setSelectionRange(start + md.length, end + md.length);
+    sync();
+  };
+});
+
+$('emojiBtn').onclick = (e) => {
+  e.stopPropagation();
+  const existing = document.getElementById('composerEmojiPicker');
+  if (existing) return existing.remove();
+  
+  const picker = h('div', { class: 'picker', id: 'composerEmojiPicker', style: 'position:absolute; bottom:100%; left:1rem; margin-bottom:0.5rem; max-width:300px; flex-wrap:wrap; background:var(--panel2); padding:0.5rem; border-radius:12px; box-shadow:0 5px 15px rgba(0,0,0,0.3); z-index:10; display:flex; gap:0.2rem;' },
+    EMOJIS.map(emo => h('button', { type:'button', style:'font-size:1.2rem; padding:0.2rem;', onclick: () => { $('box').value += emo; sync(); picker.remove(); } }, emo))
+  );
+  $('composerArea').style.position = 'relative';
+  $('composerArea').append(picker);
+};
+
+/* ---------- Audio Recording ---------- */
+$('recordBtn').onclick = async () => {
+  if (isRecording) {
+    mediaRecorder.stop();
+    return;
+  }
+  
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mediaRecorder = new MediaRecorder(stream);
+    audioChunks = [];
+    const currentRoom = active;
+    
+    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+    mediaRecorder.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      isRecording = false;
+      $('recordBtn').textContent = '🎤';
+      $('recordBtn').style.color = 'var(--mute)';
+      
+      const blob = new Blob(audioChunks, { type: 'audio/webm' });
+      if (blob.size < 1000) return;
+      
+      toast('Uploading voice note...');
+      const path = `${me.id}/${Date.now()}.webm`;
+      const { error: upErr } = await sb.storage.from('voice-notes').upload(path, blob);
+      if (upErr) return toast('Upload failed');
+      
+      const { data: { publicUrl } } = sb.storage.from('voice-notes').getPublicUrl(path);
+      
+      const { data, error } = await sb.from('messages').insert({ 
+        room_id: currentRoom, sender_id: me.id, sender_username: me.username, 
+        content: '', audio_url: publicUrl 
+      }).select().single();
+      
+      if (error) toast('Failed to send audio');
+      else pushMsg({ ...data, reactions: [] });
+    };
+    
+    mediaRecorder.start();
+    isRecording = true;
+    $('recordBtn').textContent = '⏹️';
+    $('recordBtn').style.color = 'var(--danger)';
+  } catch (err) {
+    toast('Microphone access denied.');
+  }
+};
+
+/* ---------- Composer Sending & Editing ---------- */
 const box = $('box');
-const sync = () => { $('send').disabled = !box.value.trim(); box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 140) + 'px'; };
+const sync = () => { 
+  $('send').disabled = !box.value.trim() && !editingMsg; 
+  box.style.height = 'auto'; 
+  box.style.height = Math.min(box.scrollHeight, 140) + 'px'; 
+};
 box.addEventListener('input', () => {
   sync();
   if (active && box.value.trim() && typingChannel) {
@@ -535,12 +771,44 @@ box.addEventListener('input', () => {
   }
 });
 box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('composer').requestSubmit(); } });
+
 $('composer').onsubmit = async e => {
   e.preventDefault();
-  const text = box.value.trim(); if (!text || !active) return;
+  const text = box.value.trim(); 
+  if (!text || !active) return;
+  
+  if (editingMsg) {
+    const { error } = await sb.from('messages').update({ content: text, edited_at: new Date().toISOString() }).eq('id', editingMsg.id);
+    if (error) return toast('Edit failed: ' + error.message);
+    
+    editingMsg.content = text;
+    editingMsg.edited_at = new Date().toISOString();
+    
+    const el = document.querySelector(`[data-id="${editingMsg.id}"]`);
+    if (el) {
+      const txt = el.querySelector('.txt');
+      if (txt) txt.innerHTML = parseMarkdown(text);
+      const meta = el.querySelector('.meta');
+      if (meta && !meta.querySelector('.edited')) {
+        meta.insertBefore(h('span', { class: 'edited' }, '(edited)'), meta.firstChild);
+      }
+    }
+    cancelEdit();
+    return;
+  }
+
   box.value = ''; sync();
   const { data, error } = await sb.from('messages').insert({ room_id: active, sender_id: me.id, sender_username: me.username, content: text }).select().single();
-  if (error) { box.value = text; sync(); return toast('Not sent: ' + error.message); }
+  if (error) { 
+    box.value = text; sync(); 
+    if (error.message.includes('Guest message limit')) {
+      toast('Guest limit reached. Claim your username!');
+      $('claimDlg').showModal();
+    } else {
+      toast('Not sent: ' + error.message); 
+    }
+    return; 
+  }
   pushMsg({ ...data, reactions: [] });
 };
 
@@ -571,6 +839,27 @@ function subscribe() {
       maybeNotify(p.new);
       pushMsg({ ...p.new, reactions: [] });
     })
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, p => {
+      if (p.new.deleted_at) return; // soft delete if implemented later
+      const m = msgs.find(x => x.id === p.new.id);
+      if (m) {
+        m.content = p.new.content;
+        m.edited_at = p.new.edited_at;
+        const el = document.querySelector(`[data-id="${m.id}"]`);
+        if (el) {
+          const txt = el.querySelector('.txt');
+          if (txt) txt.innerHTML = parseMarkdown(m.content);
+          const meta = el.querySelector('.meta');
+          if (meta && !meta.querySelector('.edited')) {
+            meta.insertBefore(h('span', { class: 'edited' }, '(edited)'), meta.firstChild);
+          }
+        }
+      }
+    })
+    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, p => {
+      msgs = msgs.filter(x => x.id !== p.old.id);
+      document.querySelector(`[data-id="${p.old.id}"]`)?.remove();
+    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'reactions' }, p => refreshReacts((p.new?.message_id) || (p.old?.message_id)))
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_members' }, () => loadRooms())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, async p => {
@@ -581,7 +870,6 @@ function subscribe() {
       }
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, async p => {
-      // Reload if bio, avatar, or username changes (ignore last_seen to avoid spamming the API)
       if (p.new.id !== me.id && (p.old.avatar_url !== p.new.avatar_url || p.old.username !== p.new.username || p.old.bio !== p.new.bio)) {
         await loadRooms();
         if (active) openRoom(active);
@@ -644,6 +932,24 @@ $('groupForm').onsubmit = async e => {
     });
   }
   if (PLACEHOLDER) { $('auth').hidden = false; $('authErr').textContent = 'Paste your Supabase URL and anon key into app.js first.'; return; }
+  
   const { data } = await sb.auth.getSession();
-  if (data.session) boot(data.session.user); else showAuth();
+  if (data.session) {
+    boot(data.session.user);
+  } else {
+    const url = new URL(location.href);
+    const targetUser = url.searchParams.get('chat');
+    
+    if (targetUser) {
+      const { data: authData, error: authErr } = await sb.auth.signInAnonymously();
+      if (authErr) { showAuth(); toast('Anonymous sign-in is disabled. Enable it in Supabase.'); return; }
+      
+      const guestName = `guest_${Math.floor(Math.random() * 9000) + 1000}`;
+      await sb.from('profiles').update({ username: guestName, is_guest: true }).eq('id', authData.user.id);
+      
+      await boot(authData.user);
+    } else {
+      showAuth();
+    }
+  }
 })();

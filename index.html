@@ -13,6 +13,11 @@
 <body>
 <div id="toast" role="status"></div>
 
+<!-- Guest Banner -->
+<div id="guestBanner" hidden>
+  Chatting as <b id="guestName"></b> · <button id="claimBtn" class="primary" style="padding: 0.2rem 0.5rem; margin-left: 0.5rem; font-size: 0.8rem;">Claim Username</button>
+</div>
+
 <main id="auth" hidden>
   <form id="authForm" autocomplete="on">
     <h1>WhatChat</h1>
@@ -37,6 +42,7 @@
         <span id="meName"></span>
       </button>
       <div class="row">
+        <button id="copyLinkBtn" class="ghost" title="Copy Chat Link">🔗</button>
         <button id="bell" class="ghost" type="button" title="Enable notifications" aria-label="Enable notifications">🔕</button>
         <button id="logout" class="ghost">Log out</button>
       </div>
@@ -62,9 +68,44 @@
       </header>
       <div id="msgs" aria-live="polite"></div>
       <div id="typing" class="typing" hidden></div>
-      <form id="composer"><textarea id="box" rows="1" placeholder="Write a message" aria-label="Message"></textarea><button id="send" class="primary" disabled>Send</button></form>
+      
+      <!-- Composer Area -->
+      <div id="composerArea">
+        <!-- Edit/Reply Preview -->
+        <div id="editPreview" hidden>
+          <div style="border-left: 3px solid var(--accent); padding-left: 0.5rem;">
+            <b id="editTitle" style="color:var(--accent); font-size:0.8rem;">Editing message</b>
+            <div id="editText" style="font-size:0.85rem; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+          </div>
+          <button id="cancelEdit" class="ghost" style="padding:0.2rem;">✕</button>
+        </div>
+
+        <form id="composer">
+          <!-- Toolbar -->
+          <div id="toolbar">
+            <button type="button" class="tool" data-md="**" title="Bold"><b>B</b></button>
+            <button type="button" class="tool" data-md="_" title="Italic"><i>I</i></button>
+            <button type="button" class="tool" data-md="~~" title="Strikethrough"><s>S</s></button>
+            <button type="button" class="tool" data-md="`" title="Code">&lt;/&gt;</button>
+            <div style="flex:1"></div>
+            <button type="button" id="emojiBtn" class="tool">😀</button>
+          </div>
+
+          <div style="display:flex; gap:0.5rem; align-items:flex-end; padding: 0.5rem;">
+            <textarea id="box" rows="1" placeholder="Write message" aria-label="Message"></textarea>
+            <button id="send" class="primary" disabled>Send</button>
+            <button id="recordBtn" type="button" class="ghost" style="padding:0.6rem; border-radius:50%; font-size:1.2rem;">🎤</button>
+          </div>
+        </form>
+      </div>
     </div>
   </section>
+</div>
+
+<!-- Floating Action Menu for Messages -->
+<div id="msgMenu" hidden>
+  <button id="menuEdit">✏️ Edit</button>
+  <button id="menuDelete" style="color:var(--danger)">🗑️ Delete</button>
 </div>
 
 <!-- Profile Modal -->
@@ -84,6 +125,21 @@
   </form>
 </dialog>
 
+<!-- Claim Username Modal (For Guests) -->
+<dialog id="claimDlg">
+  <form id="claimForm">
+    <h3>Claim your username</h3>
+    <p style="color:var(--mute); font-size:0.9rem; margin-top:0; margin-bottom:1rem;">Keep your chat history and become a permanent member of WhatChat.</p>
+    <label>Username
+      <span class="at"><b>@</b><input id="claimUser" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" placeholder="new_username"></span>
+    </label>
+    <label>Password
+      <input id="claimPass" type="password" required minlength="6" placeholder="At least 6 characters">
+    </label>
+    <p id="claimErr" class="err"></p>
+    <div class="row end"><button type="button" id="claimCancel" class="ghost">Cancel</button><button class="primary" type="submit">Upgrade Account</button></div>
+  </form>
+</dialog>
 
 <dialog id="groupDlg">
   <form id="groupForm" method="dialog">
