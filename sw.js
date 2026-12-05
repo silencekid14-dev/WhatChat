@@ -1,6 +1,6 @@
 // Updates reach users automatically: files are fetched fresh (network first), so you do NOT
 // need to change this version every time. Only bump it if you ever add/remove files in FILES.
-const C = 'whatchat-v5', FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icon.svg'];
+const C = 'whatchat-v6', FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {
@@ -40,8 +40,8 @@ self.addEventListener('push', e => {
     if (!isIOS && wins.some(w => w.visibilityState === 'visible' && w.focused)) return;
     await self.registration.showNotification(d.title || 'WhatChat', {
       body: d.body || 'New message',
-      icon: 'icon.svg',
-      badge: 'icon.svg',
+      icon: 'icon-192.png',
+      badge: 'icon-192.png',
       tag: d.tag || 'whatchat',
       renotify: true,
       data: { room }
