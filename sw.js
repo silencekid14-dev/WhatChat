@@ -34,10 +34,10 @@ self.addEventListener('push', e => {
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
   const room = (d.data && d.data.room) || d.room || null;
   e.waitUntil((async () => {
-    // App is open and in front: the in-app notice already covers it (iPhones must always show one).
     const isIOS = /iPhone|iPad|iPod/.test(self.navigator.userAgent);
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (!isIOS && wins.some(w => w.visibilityState === 'visible' && w.focused)) return;
+
     await self.registration.showNotification(d.title || 'WhatChat', {
       body: d.body || 'New message',
       icon: 'icon-192.png',
@@ -46,5 +46,12 @@ self.addEventListener('push', e => {
       renotify: true,
       data: { room }
     });
+
+    // Set the Home Screen badge on iOS (and Android) while the app is closed
+    if ('setAppBadge' in self.navigator) {
+      const notifs = await self.registration.getNotifications();
+      const count = d.unread || notifs.length || 1;
+      await self.navigator.setAppBadge(count).catch(() => {});
+    }
   })());
 });
