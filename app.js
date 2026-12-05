@@ -17,7 +17,6 @@ let mediaRecorder = null;
 let audioChunks = [];
 let isRecording = false;
 
-// FIX: Added proper 'html' rendering support
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const k in props) {
@@ -68,7 +67,6 @@ function parseMarkdown(text) {
   html = html.replace(/`(.*?)`/g, '<code>$1</code>');
   return html;
 }
-// Strips markdown for the sidebar preview
 const stripMarkdown = text => text ? text.replace(/[*_~`]/g, '') : '';
 
 /* ---------- Auth ---------- */
@@ -358,7 +356,6 @@ function renderList() {
   
   arr.forEach(r => {
     const t = roomTitle(r), n = unread[r.id] || 0;
-    // FIX: Strips asterisks for the preview, and handles audio notes
     const rawPrev = r.last ? (r.last.content ? stripMarkdown(r.last.content) : (r.last.audio_url ? '🎤 Voice note' : '')) : '';
     const prev = r.last ? (r.is_group ? nameOf(r.id, r.last.sender_id, r.last.sender_username) + ': ' : '') + rawPrev : 'No messages yet';
     
@@ -569,7 +566,7 @@ function addMsg(m, day) {
   const k = dayKey(m.created_at);
   if (k !== day) box.append(h('div', { class: 'day' }, new Date(m.created_at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })));
   
-  const contentHtml = parseMarkdown(m.content);
+  const contentHtml = m.content ? parseMarkdown(m.content) : '';
   
   const el = h('div', { class: 'msg ' + (mine ? 'mine' : 'theirs'), 'data-id': m.id },
     group && !mine ? h('div', { class: 'who' }, '@' + nameOf(m.room_id, m.sender_id, m.sender_username)) : null,
@@ -630,7 +627,6 @@ function showMsgMenu(e, m, mine) {
   let x = e.touches ? e.touches[0].clientX : e.clientX;
   let y = e.touches ? e.touches[0].clientY : e.clientY;
   
-  // Keep menu inside screen bounds
   if (x > window.innerWidth - 130) x = window.innerWidth - 130;
   if (y > window.innerHeight - 100) y = window.innerHeight - 100;
 
@@ -681,7 +677,8 @@ $('menuDelete').onclick = async () => {
     if (path) sb.storage.from('voice-notes').remove([path]).catch(console.error);
   }
   
-  await sb.from('messages').delete().eq('id', id);
+  const { error } = await sb.from('messages').delete().eq('id', id);
+  if (error) toast('Failed to delete from database: ' + error.message);
 };
 
 /* ---------- Toolbar & Emoji ---------- */
@@ -734,7 +731,7 @@ $('recordBtn').onclick = async () => {
       $('recordBtn').style.color = 'var(--mute)';
       
       const blob = new Blob(audioChunks, { type: 'audio/webm' });
-      if (blob.size < 1000) return;
+      if (blob.size < 100) return; // lower threshold to 100 bytes
       
       toast('Uploading voice note...');
       const path = `${me.id}/${Date.now()}.webm`;
@@ -745,10 +742,10 @@ $('recordBtn').onclick = async () => {
       
       const { data, error } = await sb.from('messages').insert({ 
         room_id: currentRoom, sender_id: me.id, sender_username: me.username, 
-        content: '', audio_url: publicUrl 
+        content: null, audio_url: publicUrl // fixed: null instead of empty string
       }).select().single();
       
-      if (error) toast('Failed to send audio');
+      if (error) toast('Failed to send audio: ' + error.message);
       else pushMsg({ ...data, reactions: [] });
     };
     
@@ -786,8 +783,11 @@ $('composer').onsubmit = async e => {
   if (!text || !active) return;
   
   if (editingMsg) {
-    const { error } = await sb.from('messages').update({ content: text, edited_at: new Date().toISOString() }).eq('id', editingMsg.id);
-    if (error) return toast('Edit failed: ' + error.message);
+    // Save edit and verify it actually updated in database
+    const { data, error } = await sb.from('messages').update({ content: text, edited_at: new Date().toISOString() }).eq('id', editingMsg.id).select().single();
+    if (error || !data) {
+      return toast('Edit failed: Make sure you ran the SQL policies.'); 
+    }
     
     editingMsg.content = text;
     editingMsg.edited_at = new Date().toISOString();
@@ -848,6 +848,7 @@ function subscribe() {
       pushMsg({ ...p.new, reactions: [] });
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, p => {
+      // Look for message in memory
       const m = msgs.find(x => x.id === p.new.id);
       if (m) {
         m.content = p.new.content;
@@ -949,7 +950,7 @@ $('groupForm').onsubmit = async e => {
     
     if (targetUser) {
       const { data: authData, error: authErr } = await sb.auth.signInAnonymously();
-      if (authErr) { showAuth(); toast('Anonymous sign-in is disabled.'); return; }
+      if (authErr) { showAuth(); toast('Anonymous sign-in is disabled. Enable it in Supabase Auth Settings.'); return; }
       
       const guestName = `guest_${Math.floor(Math.random() * 9000) + 1000}`;
       await sb.from('profiles').update({ username: guestName, is_guest: true }).eq('id', authData.user.id);
