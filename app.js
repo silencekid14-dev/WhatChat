@@ -712,6 +712,11 @@ $('emojiBtn').onclick = (e) => {
 
 /* ---------- Audio Recording ---------- */
 $('recordBtn').onclick = async () => {
+  if (me.is_guest) {
+    toast('Claim your username first to send voice notes!');
+    return $('claimDlg').showModal();
+  }
+
   if (isRecording) {
     mediaRecorder.stop();
     return;
