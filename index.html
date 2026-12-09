@@ -87,6 +87,7 @@
             <button type="button" class="tool" data-md="_" title="Italic"><i>I</i></button>
             <button type="button" class="tool" data-md="~~" title="Strikethrough"><s>S</s></button>
             <button type="button" class="tool" data-md="`" title="Code">&lt;/&gt;</button>
+            <button type="button" id="lockBtn" class="tool" title="Time-locked message">🔒</button>
             <div style="flex:1"></div>
             <button type="button" id="emojiBtn" class="tool">😀</button>
           </div>
@@ -151,6 +152,19 @@
     <div id="chips"></div>
     <p id="gErr" class="err"></p>
     <div class="row end"><button type="button" id="gCancel" class="ghost">Cancel</button><button class="primary" id="gMake" type="submit">Create group</button></div>
+  </form>
+</dialog>
+
+<dialog id="lockDlg">
+  <form id="lockForm">
+    <h3>🔒 WELCOME TO WHATCHAT HOLDINGS</h3>
+    <p style="color:var(--mute);font-size:.88rem;margin:0">Your friend sees only the title, the bio and a countdown. The message opens when the timer reaches zero.</p>
+    <label>Title<input id="lkTitle" maxlength="60" placeholder="A surprise for you" required></label>
+    <label>Bio (what is it about?)<input id="lkBio" maxlength="120" placeholder="Open it at midnight..."></label>
+    <label>Message<textarea id="lkMsg" rows="4" maxlength="4000" placeholder="Your secret message" required style="resize:vertical"></textarea></label>
+    <label>Opens at (date &amp; time)<input id="lkTime" type="datetime-local" required></label>
+    <p id="lkErr" class="err"></p>
+    <div class="row end"><button type="button" id="lkCancel" class="ghost">Cancel</button><button class="primary" id="lkSend" type="submit">Lock &amp; send</button></div>
   </form>
 </dialog>
 

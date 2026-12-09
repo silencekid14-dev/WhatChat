@@ -5,13 +5,15 @@ const SUPABASE_ANON_KEY = 'sb_publishable_rQBKeGL_YRu3ViQaSOXnGA_DK1yiftI';
 const PLACEHOLDER = SUPABASE_URL.startsWith('YOUR_');
 const sb = window.supabase.createClient(PLACEHOLDER ? 'https://placeholder.supabase.co' : SUPABASE_URL, PLACEHOLDER ? 'placeholder' : SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 const $ = id => document.getElementById(id);
-const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🎉', '🔥', '💯', '😎', '🤔', '🙌', '👏', '💔', '😡', '🤷‍♂️', '🤷‍♀️', '🤦‍♂️', '🤦‍♀️'];
+const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🎉', '🔥', '💯', '😎', '🤔', '🙌', '👏', '💔', '😡', '🤷‍♂️', '🤷‍♀️', '🤦‍♂️', '🤦‍♀️',
+  '😍', '🥰', '😘', '😭', '🤣', '😅', '😊', '🥳', '🤩', '😴', '🤯', '😬', '🙄', '👀', '🤝', '💪', '✅', '💖', '✨', '🙈', '😇'];
 const NAME_RE = /^[a-z0-9_]{3,20}$/;
 
 let me = null, rooms = {}, unread = {}, requests = [], active = null, msgs = [], channel = null, signup = false;
 let typingChannel = null, typingTimer = null, lastTypingSent = 0, heartbeat = null;
 
 let editingMsg = null;
+let locks = [], lastDayKey = '';
 let selectedMsg = null;
 let mediaRecorder = null;
 let audioChunks = [];
@@ -113,7 +115,7 @@ function showAuth() {
   if (channel) { sb.removeChannel(channel); channel = null; }
   if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
   clearInterval(heartbeat); heartbeat = null;
-  me = null; rooms = {}; unread = {}; requests = []; active = null; msgs = [];
+  me = null; rooms = {}; unread = {}; requests = []; active = null; msgs = []; locks = [];
   $('userSlideout').classList.remove('open'); $('app').classList.remove('chat-open');
   $('chat').hidden = true; $('placeholder').hidden = false;
   $('app').hidden = true; $('auth').hidden = false; $('p').value = '';
@@ -140,6 +142,7 @@ async function boot(user) {
   }
 
   await Promise.all([loadRooms(), loadRequests()]);
+  markDelivered();
   refreshBell();
   if (canNotify && Notification.permission === 'granted') ensurePush().catch(() => {});
   subscribe();
@@ -319,7 +322,7 @@ async function loadRooms() {
     if (counts) counts.forEach(c => unread[c.room_id] = Number(c.unread_count));
 
     const [{ data: all }, { data: last }] = await Promise.all([
-      sb.from('room_members').select('room_id,user_id,profiles(username, avatar_url, bio, last_seen, timezone)').in('room_id', ids),
+      sb.from('room_members').select('room_id,user_id,last_read_at,last_delivered_at,profiles(username, avatar_url, bio, last_seen, timezone)').in('room_id', ids),
       sb.from('messages').select('room_id,sender_id,content,sender_username,created_at,audio_url').in('room_id', ids).order('created_at', { ascending: false }).limit(400)
     ]);
     (all || []).forEach(m => next[m.room_id].members.push({ 
@@ -328,13 +331,16 @@ async function loadRooms() {
       avatar_url: m.profiles?.avatar_url,
       bio: m.profiles?.bio,
       last_seen: m.profiles?.last_seen,
-      timezone: m.profiles?.timezone
+      timezone: m.profiles?.timezone,
+      last_read_at: m.last_read_at,
+      last_delivered_at: m.last_delivered_at
     }));
     (last || []).forEach(m => { if (!next[m.room_id].last) next[m.room_id].last = m; });
   }
   rooms = next;
   renderList();
   if (active && !rooms[active]) closeChat();
+  else if (active) updateTicks();
 }
 
 async function loadRequests() {
@@ -509,7 +515,7 @@ $('closeSlideout').onclick = () => $('userSlideout').classList.remove('open');
 async function openRoom(id) {
   if (!rooms[id]) return;
   active = id; unread[id] = 0; renderList();
-  sb.from('room_members').update({ last_read_at: new Date().toISOString() }).match({ room_id: id, user_id: me.id }).then();
+  markRead(id);
   
   if (typingChannel) sb.removeChannel(typingChannel);
   $('typing').hidden = true;
@@ -538,7 +544,7 @@ async function openRoom(id) {
   }
 
   $('placeholder').hidden = true; $('chat').hidden = false; $('app').classList.add('chat-open');
-  $('msgs').replaceChildren(); msgs = [];
+  $('msgs').replaceChildren(); msgs = []; locks = []; lastDayKey = '';
   let from = 0;
   for (;;) {
     const { data, error } = await sb.from('messages').select('*, reactions(user_id,emoji)').eq('room_id', id).order('created_at').range(from, from + 999);
@@ -547,6 +553,9 @@ async function openRoom(id) {
     if (active !== id) return;
     if (data.length < 1000) break; from += 1000;
   }
+  const { data: lk } = await sb.from('locked_messages').select('*').eq('room_id', id).order('created_at');
+  if (active !== id) return;
+  locks = lk || [];
   renderMsgs(); $('box').focus({ preventScroll: true });
   cancelEdit();
 }
@@ -559,7 +568,14 @@ function closeChat() {
 }
 $('back').onclick = closeChat;
 
-function renderMsgs() { const box = $('msgs'); box.replaceChildren(); let day = ''; msgs.forEach(m => { day = addMsg(m, day); }); box.scrollTop = box.scrollHeight; }
+function renderMsgs() {
+  const box = $('msgs'); box.replaceChildren(); lastDayKey = '';
+  const items = [...msgs.map(m => ({ k: 'm', t: m.created_at, v: m })), ...locks.map(l => ({ k: 'l', t: l.created_at, v: l }))]
+    .sort((a, b) => new Date(a.t) - new Date(b.t));
+  items.forEach(i => { if (i.k === 'm') addMsg(i.v, lastDayKey); else addLock(i.v, lastDayKey); });
+  box.scrollTop = box.scrollHeight;
+  tickLocks();
+}
 
 function addMsg(m, day) {
   const box = $('msgs'), group = rooms[m.room_id]?.is_group, mine = m.sender_id === me.id;
@@ -574,8 +590,8 @@ function addMsg(m, day) {
     m.content ? h('div', { class: 'txt', html: contentHtml }) : null,
     h('div', { class: 'meta' }, 
       m.edited_at ? h('span', { class: 'edited' }, '(edited)') : null,
-      fmt(m.created_at), 
-      h('button', { class: 'rx', 'aria-label': 'React', onclick: (e) => { e.stopPropagation(); togglePicker(m, el); } }, '☺')
+      fmt(m.created_at), mine ? tickEl(m) : null, 
+      h('button', { class: 'rx', 'aria-label': 'React', onclick: (e) => { e.stopPropagation(); togglePicker(m, el, e.currentTarget); } }, '☺')
     ),
     h('div', { class: 'chips' })
   );
@@ -588,6 +604,7 @@ function addMsg(m, day) {
   el.addEventListener('touchmove', () => clearTimeout(pressTimer));
   
   box.append(el); drawReacts(m, el);
+  lastDayKey = k;
   return k;
 }
 
@@ -597,10 +614,23 @@ function drawReacts(m, el) {
   Object.entries(by).forEach(([emo, us]) => c.append(h('button', { class: 'chip' + (us.includes(me.id) ? ' me' : ''), onclick: () => react(m, emo) }, `${emo} ${us.length}`)));
 }
 
-function togglePicker(m, el) {
-  const old = el.querySelector('.picker'); if (old) return old.remove();
-  el.append(h('div', { class: 'picker' }, EMOJIS.map(emo => h('button', { onclick: () => { react(m, emo); el.querySelector('.picker')?.remove(); } }, emo))));
+function closePickers() { document.querySelectorAll('.picker.pop').forEach(p => p.remove()); }
+function togglePicker(m, el, btn) {
+  const old = document.querySelector('.picker.pop');
+  const same = old && old.dataset.for === m.id;
+  closePickers();
+  if (same) return;
+  const pop = h('div', { class: 'picker pop', 'data-for': m.id },
+    EMOJIS.map(emo => h('button', { type: 'button', onclick: e => { e.stopPropagation(); react(m, emo); pop.remove(); } }, emo)));
+  document.body.append(pop);
+  const r = btn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+  const left = Math.min(Math.max(8, r.right - pw), window.innerWidth - pw - 8);
+  let top = r.top - ph - 6;
+  if (top < 8) top = Math.min(r.bottom + 6, window.innerHeight - ph - 8);
+  pop.style.left = left + 'px'; pop.style.top = Math.max(8, top) + 'px';
 }
+$('msgs').addEventListener('scroll', closePickers, { passive: true });
+window.addEventListener('resize', closePickers);
 
 async function react(m, emo) {
   m.reactions ||= [];
@@ -703,8 +733,8 @@ $('emojiBtn').onclick = (e) => {
   const existing = document.getElementById('composerEmojiPicker');
   if (existing) return existing.remove();
   
-  const picker = h('div', { class: 'picker', id: 'composerEmojiPicker', style: 'position:absolute; bottom:100%; left:1rem; margin-bottom:0.5rem; max-width:300px; flex-wrap:wrap; background:var(--panel2); padding:0.5rem; border-radius:12px; box-shadow:0 5px 15px rgba(0,0,0,0.3); z-index:10; display:flex; gap:0.2rem;' },
-    EMOJIS.map(emo => h('button', { type:'button', style:'font-size:1.2rem; padding:0.2rem;', onclick: () => { $('box').value += emo; sync(); picker.remove(); } }, emo))
+  const picker = h('div', { class: 'picker', id: 'composerEmojiPicker', style: 'position:absolute; bottom:100%; left:.5rem; margin-bottom:.5rem; z-index:10;' },
+    EMOJIS.map(emo => h('button', { type:'button', onclick: () => { $('box').value += emo; sync(); picker.remove(); } }, emo))
   );
   $('composerArea').style.position = 'relative';
   $('composerArea').append(picker);
@@ -831,14 +861,15 @@ function pushMsg(m) {
   if (m.room_id === active) {
     if (msgs.some(x => x.id === m.id)) return;
     const box = $('msgs'), near = box.scrollHeight - box.scrollTop - box.clientHeight < 120 || m.sender_id === me.id;
-    addMsg(m, msgs.length ? dayKey(msgs[msgs.length - 1].created_at) : ''); msgs.push(m);
+    addMsg(m, lastDayKey); msgs.push(m);
     if (near) box.scrollTop = box.scrollHeight;
     
-    sb.from('room_members').update({ last_read_at: new Date().toISOString() }).match({ room_id: active, user_id: me.id }).then();
+    if (m.sender_id !== me.id) { if (!document.hidden) markRead(active); else markDelivered(); }
     if (typingChannel && m.sender_id !== me.id) $('typing').hidden = true;
     
   } else if (m.sender_id !== me.id) {
     unread[m.room_id] = (unread[m.room_id] || 0) + 1;
+    markDelivered();
   }
   renderList();
 }
@@ -874,6 +905,17 @@ function subscribe() {
       document.querySelector(`[data-id="${p.old.id}"]`)?.remove();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'reactions' }, p => refreshReacts((p.new?.message_id) || (p.old?.message_id)))
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'room_members' }, p => {
+      const r = rooms[p.new.room_id], mem = r && r.members.find(x => x.id === p.new.user_id);
+      if (!mem) return;
+      mem.last_read_at = p.new.last_read_at; mem.last_delivered_at = p.new.last_delivered_at;
+      if (p.new.room_id === active) updateTicks();
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'locked_messages' }, p => onLockInsert(p.new))
+    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'locked_messages' }, p => {
+      locks = locks.filter(x => x.id !== p.old.id);
+      document.querySelector(`[data-lock="${p.old.id}"]`)?.remove();
+    })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_members' }, () => loadRooms())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, async p => {
       await loadRequests();
@@ -892,8 +934,8 @@ function subscribe() {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && me) { 
-    loadRooms(); 
+  if (!document.hidden && me) {
+    (active ? markRead(active) : markDelivered()).then(() => loadRooms());
     loadRequests();
     sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', me.id).then();
     if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(()=>{});
@@ -923,6 +965,138 @@ $('groupForm').onsubmit = async e => {
   const { data, error } = await sb.rpc('create_group', { gname: $('gName').value, usernames: gMembers });
   if (error) { $('gErr').textContent = error.message; return; }
   dlg.close(); await loadRooms(); openRoom(data);
+};
+
+/* ---------- Ticks: sent / delivered / seen ---------- */
+// One tick = saved on the server only. Two grey ticks = reached their app. Two blue ticks = they opened the chat.
+function markRead(id) { return Promise.resolve(sb.rpc('mark_read', { p_room: id })).catch(() => {}); }
+function markDelivered() { return Promise.resolve(sb.rpc('mark_delivered')).catch(() => {}); }
+
+function tickState(m) {
+  const r = rooms[m.room_id];
+  const others = r ? r.members.filter(x => x.id !== me.id) : [];
+  if (!others.length) return 'sent';
+  const t = new Date(m.created_at).getTime();
+  const at = v => (v ? new Date(v).getTime() : 0);
+  if (others.every(o => at(o.last_read_at) >= t)) return 'seen';
+  if (others.every(o => Math.max(at(o.last_delivered_at), at(o.last_read_at)) >= t)) return 'delivered';
+  return 'sent';
+}
+const TICK_TEXT = { sent: '✓', delivered: '✓✓', seen: '✓✓' };
+const TICK_TIP = { sent: 'Sent (saved on the server)', delivered: 'Delivered', seen: 'Seen' };
+function paintTick(el, m) { const s = tickState(m); el.className = 'tick ' + s; el.textContent = TICK_TEXT[s]; el.title = TICK_TIP[s]; }
+function tickEl(m) { const el = h('span', {}); paintTick(el, m); return el; }
+function updateTicks() {
+  msgs.forEach(m => {
+    if (m.sender_id !== me.id) return;
+    const el = document.querySelector(`[data-id="${m.id}"] .tick`);
+    if (el) paintTick(el, m);
+  });
+}
+
+/* ---------- Time-locked messages (WhatChat Holdings) ---------- */
+const pad2 = n => String(n).padStart(2, '0');
+const toLocalInput = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+function fmtLeft(ms) {
+  let s = Math.max(0, Math.ceil(ms / 1000));
+  const d = Math.floor(s / 86400); s %= 86400;
+  const hh = Math.floor(s / 3600); s %= 3600;
+  return (d ? d + 'd ' : '') + pad2(hh) + ':' + pad2(Math.floor(s / 60)) + ':' + pad2(s % 60);
+}
+
+function addLock(l, day) {
+  const box = $('msgs'), mine = l.sender_id === me.id, group = rooms[l.room_id]?.is_group;
+  const k = dayKey(l.created_at);
+  if (k !== day) box.append(h('div', { class: 'day' }, new Date(l.created_at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })));
+  box.append(h('div', { class: 'msg lockmsg ' + (mine ? 'mine' : 'theirs'), 'data-lock': l.id },
+    group && !mine ? h('div', { class: 'who' }, '@' + nameOf(l.room_id, l.sender_id, l.sender_username)) : null,
+    h('div', { class: 'lockhead' }, '🔒 WHATCHAT HOLDINGS'),
+    h('div', { class: 'locktitle' }, l.title),
+    l.bio ? h('div', { class: 'lockbio' }, l.bio) : null,
+    h('div', { class: 'lockwhen' }, 'Opens ' + fmt(l.unlock_at) + (mine ? ' · only you can read it until then' : '')),
+    h('div', { class: 'lockbody', hidden: true }),
+    h('div', { class: 'lockclock' }),
+    h('div', { class: 'meta' }, fmt(l.created_at))
+  ));
+  lastDayKey = k;
+  return k;
+}
+
+function renderLockBody(l) {
+  const el = document.querySelector(`[data-lock="${l.id}"]`); if (!el) return;
+  const body = el.querySelector('.lockbody');
+  const open = new Date(l.unlock_at).getTime() <= Date.now();
+  if (l._content != null && (open || l.sender_id === me.id)) { body.innerHTML = parseMarkdown(l._content); body.hidden = false; }
+  else { body.textContent = ''; body.hidden = true; }
+}
+
+async function loadLockContent(l) {
+  l._busy = true;
+  const { data } = await sb.from('locked_secrets').select('content').eq('message_id', l.id).maybeSingle();
+  l._busy = false;
+  if (data) { l._content = data.content; renderLockBody(l); }
+}
+
+function tickLocks() {
+  const cards = document.querySelectorAll('.lockmsg'); if (!cards.length || !me) return;
+  const now = Date.now();
+  cards.forEach(el => {
+    const l = locks.find(x => x.id === el.dataset.lock); if (!l) return;
+    const left = new Date(l.unlock_at).getTime() - now, open = left <= 0, mine = l.sender_id === me.id;
+    el.querySelector('.lockclock').textContent = open ? '🔓 Unlocked' : '⏳ ' + fmtLeft(left);
+    el.classList.toggle('open', open);
+    if (l._wasOpen !== open) {
+      if (l._wasOpen === false && open) toast('🔓 "' + l.title + '" is unlocked!');
+      l._wasOpen = open; renderLockBody(l);
+    }
+    // Ask the server for the text once it is allowed (retry if our clock is a little ahead of the server's)
+    if ((open || mine) && l._content == null && !l._busy && now - (l._try || 0) > 2000 && (l._n || 0) < 30) {
+      l._try = now; l._n = (l._n || 0) + 1; loadLockContent(l);
+    }
+  });
+}
+setInterval(tickLocks, 1000);
+
+function onLockInsert(l) {
+  const ex = locks.find(x => x.id === l.id);
+  if (ex) { if (l._content != null) { ex._content = l._content; renderLockBody(ex); } return; }
+  if (!rooms[l.room_id]) loadRooms();
+  if (l.sender_id !== me.id) {
+    markDelivered();
+    const focused = !document.hidden && document.hasFocus();
+    if (!(l.room_id === active && focused)) notify('@' + nameOf(l.room_id, l.sender_id, l.sender_username), '🔒 ' + l.title, l.room_id, 'room-' + l.room_id);
+  }
+  if (l.room_id !== active) return;
+  locks.push(l);
+  const box = $('msgs'), near = box.scrollHeight - box.scrollTop - box.clientHeight < 120 || l.sender_id === me.id;
+  addLock(l, lastDayKey);
+  if (near) box.scrollTop = box.scrollHeight;
+  tickLocks();
+}
+
+$('lockBtn').onclick = () => {
+  if (!active) return;
+  if (me.is_guest) { toast('Claim your username first to send locked messages!'); return $('claimDlg').showModal(); }
+  $('lkTitle').value = ''; $('lkBio').value = ''; $('lkMsg').value = ''; $('lkErr').textContent = '';
+  const t = new Date(Date.now() + 3600e3); t.setSeconds(0, 0);
+  $('lkTime').value = toLocalInput(t);
+  $('lkTime').min = toLocalInput(new Date(Date.now() + 60e3));
+  $('lockDlg').showModal();
+};
+$('lkCancel').onclick = () => $('lockDlg').close();
+$('lockForm').onsubmit = async e => {
+  e.preventDefault();
+  const room = active, err = $('lkErr'); err.textContent = '';
+  const title = $('lkTitle').value.trim(), bio = $('lkBio').value.trim(), content = $('lkMsg').value.trim(), when = new Date($('lkTime').value);
+  if (!title || !content) return err.textContent = 'Write a title and a message.';
+  if (isNaN(when) || when.getTime() < Date.now() + 30000) return err.textContent = 'Pick a time in the future.';
+  const go = $('lkSend'); go.disabled = true;
+  const { data, error } = await sb.rpc('send_locked_message', { p_room: room, p_title: title, p_bio: bio, p_content: content, p_unlock_at: when.toISOString() });
+  go.disabled = false;
+  if (error) return err.textContent = error.message;
+  $('lockDlg').close();
+  data._content = content;
+  onLockInsert(data);
 };
 
 /* ---------- Start ---------- */

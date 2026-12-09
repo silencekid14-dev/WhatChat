@@ -90,8 +90,11 @@ label{display:grid;gap:.3rem;font-size:.9rem;color:var(--mute)}
 .chips{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.25rem}
 .chip{background:var(--panel2);border:1px solid var(--line);border-radius:99px;padding:0 .45rem;font-size:.8rem}
 .chip.me{border-color:var(--accent)}
-.picker{display:flex;gap:.15rem;background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:.15rem .3rem;margin-top:.3rem;width:max-content}
-.picker button{background:none;padding:.1rem .3rem;font-size:1.1rem}
+.picker{display:grid;grid-template-columns:repeat(8,2.2rem);gap:.15rem;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:.4rem;width:max-content;max-width:calc(100vw - 16px);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.picker.pop{position:fixed;z-index:300}
+@media (max-width:420px){.picker{grid-template-columns:repeat(7,2.2rem)}}
+.picker button{background:none;padding:0;font-size:1.3rem;line-height:1;width:2.2rem;height:2.2rem;border-radius:8px;display:grid;place-items:center}
+.picker button:hover{background:var(--panel2)}
 
 /* --- FIXED COMPOSER LAYOUT --- */
 #composerArea { background: var(--panel); border-top: 1px solid var(--line); position: relative; }
@@ -197,3 +200,19 @@ img.ava { border-radius: 50%; object-fit: cover; }
 }
 #userSlideout.open { transform: translateX(0); }
 #slideoutAva .ava { width: 100px; height: 100px; font-size: 3rem; }
+
+/* Ticks */
+.tick{font-size:.78rem;font-weight:700;letter-spacing:-.18em;margin-right:.2rem}
+.tick.seen{color:#4fc3f7}
+
+/* Time-locked messages */
+.lockmsg{min-width:min(250px,80%);border:1px dashed var(--accent);user-select:text;cursor:default}
+.lockhead{font-size:.7rem;letter-spacing:.08em;font-weight:700;color:var(--accent)}
+.locktitle{font-weight:700;font-size:1.02rem;margin-top:.25rem}
+.lockbio{color:var(--mute);font-size:.88rem}
+.lockmsg.mine .lockbio{color:inherit;opacity:.8}
+.lockwhen{font-size:.72rem;color:var(--mute);margin-top:.2rem}
+.lockmsg.mine .lockwhen{color:inherit;opacity:.75}
+.lockbody{margin-top:.45rem;padding:.45rem .6rem;background:var(--panel2);border-radius:10px;white-space:pre-wrap}
+.lockclock{margin-top:.45rem;font-variant-numeric:tabular-nums;font-weight:700;font-size:1.1rem;text-align:center;letter-spacing:.04em}
+.lockmsg.open .lockclock{color:var(--accent)}
