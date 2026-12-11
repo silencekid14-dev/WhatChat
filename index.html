@@ -48,6 +48,7 @@
       </div>
     </header>
     <form id="search"><input id="q" placeholder="Find @username to chat" autocomplete="off" aria-label="Find a username"><button class="primary" type="submit">Request</button></form>
+    <div class="sidetools"><button id="openSearch" class="ghost" type="button">🔍 Search</button><button id="openStarred" class="ghost" type="button">⭐ Starred</button></div>
     <button id="newGroup" class="ghost wide">+ New group</button>
     <section id="reqs"></section>
     <nav id="list" aria-label="Conversations"></nav>
@@ -65,6 +66,7 @@
             <p id="sub"></p>
           </div>
         </button>
+        <button id="chatSearch" class="ghost" type="button" style="margin-left:auto" title="Search this chat" aria-label="Search this chat">🔍</button>
       </header>
       <div id="msgs" aria-live="polite"></div>
       <div id="typing" class="typing" hidden></div>
@@ -152,6 +154,40 @@
     <div id="chips"></div>
     <p id="gErr" class="err"></p>
     <div class="row end"><button type="button" id="gCancel" class="ghost">Cancel</button><button class="primary" id="gMake" type="submit">Create group</button></div>
+  </form>
+</dialog>
+
+<dialog id="searchDlg" class="big">
+  <form id="searchForm">
+    <h3>🔍 Search messages</h3>
+    <label>Words<input id="sqText" placeholder="What are you looking for?" autocomplete="off"></label>
+    <div class="grid2">
+      <label>Chat<select id="sqRoom"></select></label>
+      <label>From<select id="sqFrom"></select></label>
+    </div>
+    <div class="grid2">
+      <label>Since<input id="sqSince" type="date"></label>
+      <label>Until<input id="sqUntil" type="date"></label>
+    </div>
+    <p id="sqErr" class="err"></p>
+    <div class="row end"><button type="button" id="sqClose" class="ghost">Close</button><button type="button" id="sqClear" class="ghost">Clear</button><button class="primary" type="submit">Search</button></div>
+    <p id="sqCount" class="hint"></p>
+    <div id="sqRes"></div>
+    <button type="button" id="sqMore" class="ghost" hidden>Load more</button>
+  </form>
+</dialog>
+
+<dialog id="starDlg" class="big">
+  <form method="dialog" onsubmit="return false">
+    <h3>⭐ Starred messages</h3>
+    <p class="hint" style="margin:0">Only you can see your stars. Tap ☆ under any message to add one.</p>
+    <div class="grid2">
+      <label>Chat<select id="stRoom"></select></label>
+      <label>Find<input id="stFilter" placeholder="Filter words" autocomplete="off"></label>
+    </div>
+    <p id="stCount" class="hint"></p>
+    <div id="stList"></div>
+    <div class="row end"><button type="button" id="stClose" class="ghost">Close</button></div>
   </form>
 </dialog>
 

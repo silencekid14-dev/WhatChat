@@ -14,6 +14,7 @@ let typingChannel = null, typingTimer = null, lastTypingSent = 0, heartbeat = nu
 
 let editingMsg = null;
 let locks = [], lastDayKey = '';
+let starSet = new Set(), starRows = [], updatesList = [], updReadAt = null, updatesOpen = false, sqOffset = 0, sqToken = 0;
 let selectedMsg = null;
 let mediaRecorder = null;
 let audioChunks = [];
@@ -115,7 +116,7 @@ function showAuth() {
   if (channel) { sb.removeChannel(channel); channel = null; }
   if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
   clearInterval(heartbeat); heartbeat = null;
-  me = null; rooms = {}; unread = {}; requests = []; active = null; msgs = []; locks = [];
+  me = null; rooms = {}; unread = {}; requests = []; active = null; msgs = []; locks = []; updatesList = []; updReadAt = null; updatesOpen = false; starSet = new Set();
   $('userSlideout').classList.remove('open'); $('app').classList.remove('chat-open');
   $('chat').hidden = true; $('placeholder').hidden = false;
   $('app').hidden = true; $('auth').hidden = false; $('p').value = '';
@@ -143,6 +144,7 @@ async function boot(user) {
 
   await Promise.all([loadRooms(), loadRequests()]);
   markDelivered();
+  loadUpdates();
   refreshBell();
   if (canNotify && Notification.permission === 'granted') ensurePush().catch(() => {});
   subscribe();
@@ -359,6 +361,7 @@ function renderList() {
   const list = $('list'); list.replaceChildren();
   const arr = Object.values(rooms).sort((a, b) => new Date(b.last?.created_at || b.created_at) - new Date(a.last?.created_at || a.created_at));
   $('empty').hidden = arr.length > 0 || requests.length > 0;
+  list.append(updatesItem());
   
   arr.forEach(r => {
     const t = roomTitle(r), n = unread[r.id] || 0;
@@ -377,7 +380,7 @@ function renderList() {
       n ? h('span', { class: 'dot' }, String(n)) : null));
   });
 
-  const total = Object.values(unread).reduce((a, b) => a + b, 0);
+  const total = Object.values(unread).reduce((a, b) => a + b, 0) + updUnread();
   if ('setAppBadge' in navigator) {
     if (total > 0) navigator.setAppBadge(total).catch(console.error);
     else navigator.clearAppBadge().catch(console.error);
@@ -512,9 +515,9 @@ function openUserProfile(user) {
 $('closeSlideout').onclick = () => $('userSlideout').classList.remove('open');
 
 /* ---------- Chat & Editing ---------- */
-async function openRoom(id) {
+async function openRoom(id, jumpId) {
   if (!rooms[id]) return;
-  active = id; unread[id] = 0; renderList();
+  active = id; unread[id] = 0; updatesOpen = false; $('composerArea').hidden = false; $('chatSearch').hidden = false; renderList();
   markRead(id);
   
   if (typingChannel) sb.removeChannel(typingChannel);
@@ -556,12 +559,21 @@ async function openRoom(id) {
   const { data: lk } = await sb.from('locked_messages').select('*').eq('room_id', id).order('created_at');
   if (active !== id) return;
   locks = lk || [];
-  renderMsgs(); $('box').focus({ preventScroll: true });
+  const stars = new Set();
+  for (let f = 0; ; f += 1000) {
+    const { data: st } = await sb.from('starred_messages').select('message_id').eq('room_id', id).range(f, f + 999);
+    (st || []).forEach(x => stars.add(x.message_id));
+    if (!st || st.length < 1000) break;
+  }
+  if (active !== id) return;
+  starSet = stars;
+  renderMsgs(); if (!jumpId) $('box').focus({ preventScroll: true });
   cancelEdit();
+  if (jumpId) jumpTo(jumpId);
 }
 
 function closeChat() { 
-  active = null; $('chat').hidden = true; $('placeholder').hidden = false; $('app').classList.remove('chat-open'); renderList(); 
+  active = null; updatesOpen = false; $('composerArea').hidden = false; $('chat').hidden = true; $('placeholder').hidden = false; $('app').classList.remove('chat-open'); renderList(); 
   $('userSlideout').classList.remove('open');
   if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
   cancelEdit(); 
@@ -591,6 +603,7 @@ function addMsg(m, day) {
     h('div', { class: 'meta' }, 
       m.edited_at ? h('span', { class: 'edited' }, '(edited)') : null,
       fmt(m.created_at), mine ? tickEl(m) : null, 
+      h('button', { class: 'rx star' + (starSet.has(m.id) ? ' on' : ''), 'aria-label': 'Star message', title: 'Star (only you can see your stars)', onclick: e => { e.stopPropagation(); toggleStar(m, e.currentTarget); } }, starSet.has(m.id) ? '⭐' : '☆'),
       h('button', { class: 'rx', 'aria-label': 'React', onclick: (e) => { e.stopPropagation(); togglePicker(m, el, e.currentTarget); } }, '☺')
     ),
     h('div', { class: 'chips' })
@@ -905,6 +918,13 @@ function subscribe() {
       document.querySelector(`[data-id="${p.old.id}"]`)?.remove();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'reactions' }, p => refreshReacts((p.new?.message_id) || (p.old?.message_id)))
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'app_updates' }, p => {
+      if (updatesList.some(x => x.id === p.new.id)) return;
+      updatesList.push(p.new);
+      if (updatesOpen) { renderUpdates(); markUpdatesRead(); }
+      else notify('WhatChat Updates', stripMarkdown(p.new.body).replace(/\s+/g, ' ').slice(0, 140), null, 'upd-' + p.new.id);
+      renderList();
+    })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'room_members' }, p => {
       const r = rooms[p.new.room_id], mem = r && r.members.find(x => x.id === p.new.user_id);
       if (!mem) return;
@@ -936,6 +956,7 @@ function subscribe() {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && me) {
     (active ? markRead(active) : markDelivered()).then(() => loadRooms());
+    loadUpdates();
     loadRequests();
     sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', me.id).then();
     if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(()=>{});
@@ -1098,6 +1119,193 @@ $('lockForm').onsubmit = async e => {
   data._content = content;
   onLockInsert(data);
 };
+
+/* ---------- WhatChat Updates (official notice board, read-only) ---------- */
+// Not a normal room: the server alone writes to app_updates, so nobody can message it.
+const UPD_NAME = 'WhatChat Updates';
+function updUnread() {
+  if (!me) return 0;
+  const since = new Date(updReadAt || me.created_at || 0).getTime();
+  return updatesList.filter(u => new Date(u.created_at).getTime() > since).length;
+}
+async function loadUpdates() {
+  if (!me) return;
+  const [a, b] = await Promise.all([
+    sb.from('app_updates').select('id,body,created_at').order('created_at', { ascending: false }).limit(200),
+    sb.from('update_reads').select('last_read_at').eq('user_id', me.id).maybeSingle()
+  ]);
+  if (a.error) return; // the SQL has not been installed yet
+  updatesList = (a.data || []).reverse();
+  if (b.data && (!updReadAt || new Date(b.data.last_read_at) > new Date(updReadAt))) updReadAt = b.data.last_read_at;
+  if (updatesOpen) { renderUpdates(); markUpdatesRead(); }
+  renderList();
+}
+function markUpdatesRead() {
+  const newest = updatesList.reduce((x, u) => Math.max(x, new Date(u.created_at).getTime()), 0);
+  updReadAt = new Date(Math.max(Date.now(), newest)).toISOString();
+  Promise.resolve(sb.rpc('mark_updates_read')).catch(() => {});
+}
+function updatesItem() {
+  const last = updatesList[updatesList.length - 1], n = updUnread();
+  return h('button', { class: 'item upditem' + (updatesOpen ? ' on' : ''), onclick: openUpdates },
+    h('img', { src: 'icon-192.png', class: 'ava', alt: '', style: 'width:42px;height:42px' }),
+    h('span', { class: 't' },
+      h('b', {}, UPD_NAME + ' ', h('span', { class: 'official', title: 'Official WhatChat account' }, '✓')),
+      h('small', {}, last ? stripMarkdown(last.body).replace(/\s+/g, ' ') : 'News from the WhatChat team')),
+    n ? h('span', { class: 'dot' }, String(n)) : null);
+}
+function renderUpdates() {
+  const box = $('msgs'); box.replaceChildren(); let day = '';
+  if (!updatesList.length) box.append(h('div', { class: 'empty' }, 'No news yet. We will say hello here when something new arrives.'));
+  updatesList.forEach(u => {
+    const k = dayKey(u.created_at);
+    if (k !== day) { day = k; box.append(h('div', { class: 'day' }, new Date(u.created_at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }))); }
+    box.append(h('div', { class: 'msg theirs updmsg' },
+      h('div', { class: 'who' }, UPD_NAME + ' ✓'),
+      h('div', { class: 'txt', html: parseMarkdown(u.body) }),
+      h('div', { class: 'meta' }, fmt(u.created_at))));
+  });
+  box.scrollTop = box.scrollHeight;
+}
+function openUpdates() {
+  if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
+  active = null; updatesOpen = true; cancelEdit();
+  $('userSlideout').classList.remove('open');
+  $('title').textContent = UPD_NAME;
+  $('sub').textContent = 'Official news from WhatChat · replies are turned off';
+  $('chatAva').replaceChildren(h('img', { src: 'icon-192.png', class: 'ava', alt: '', style: 'width:36px;height:36px' }));
+  $('typing').hidden = true; $('composerArea').hidden = true; $('chatSearch').hidden = true;
+  $('placeholder').hidden = true; $('chat').hidden = false; $('app').classList.add('chat-open');
+  renderUpdates(); markUpdatesRead(); renderList();
+}
+
+/* ---------- Jump to a message ---------- */
+function jumpTo(mid) {
+  const el = document.querySelector(`[data-id="${mid}"]`);
+  if (!el) return toast('That message is no longer in this chat.');
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2400);
+}
+function goToMessage(roomId, mid) {
+  if ($('searchDlg').open) $('searchDlg').close();
+  if ($('starDlg').open) $('starDlg').close();
+  if (!rooms[roomId]) return toast('You are no longer in that chat.');
+  if (active === roomId && !updatesOpen) jumpTo(mid); else openRoom(roomId, mid);
+}
+
+/* ---------- Smart search: words + chat + person + dates, across all chats ---------- */
+const roomsSorted = () => Object.values(rooms).sort((a, b) => roomTitle(a).localeCompare(roomTitle(b)));
+function hl(t, q) {
+  const idx = q ? t.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  const start = idx > 60 ? idx - 50 : 0, end = start + 180;
+  const pre = start > 0 ? '…' : '', suf = end < t.length ? '…' : '';
+  if (idx < 0) return [pre + t.slice(start, end) + suf];
+  return [pre + t.slice(start, idx), h('mark', {}, t.slice(idx, idx + q.length)), t.slice(idx + q.length, end) + suf];
+}
+function openSearch(roomId) {
+  const people = new Map();
+  roomsSorted().forEach(r => r.members.forEach(m => { if (m.id !== me.id) people.set(m.id, m.username); }));
+  $('sqRoom').replaceChildren(h('option', { value: '' }, 'All chats'), ...roomsSorted().map(r => h('option', { value: r.id }, roomTitle(r))));
+  $('sqFrom').replaceChildren(h('option', { value: '' }, 'Anyone'), h('option', { value: me.id }, 'Me'),
+    ...[...people].sort((a, b) => a[1].localeCompare(b[1])).map(([id, u]) => h('option', { value: id }, '@' + u)));
+  $('sqRoom').value = roomId || '';
+  $('sqErr').textContent = ''; $('sqRes').replaceChildren(); $('sqMore').hidden = true; $('sqCount').textContent = '';
+  $('searchDlg').showModal(); $('sqText').focus();
+}
+async function runSearch(more) {
+  const text = $('sqText').value.trim(), room = $('sqRoom').value, from = $('sqFrom').value, since = $('sqSince').value, until = $('sqUntil').value;
+  const err = $('sqErr'); err.textContent = '';
+  if (!text && !from && !since && !until) return err.textContent = 'Type a word, or pick a person or a date.';
+  if (since && until && since > until) return err.textContent = '"Since" must be before "Until".';
+  const ids = room ? [room] : Object.keys(rooms);
+  if (!ids.length) return err.textContent = 'You have no chats to search yet.';
+  if (!more) { sqOffset = 0; $('sqRes').replaceChildren(); }
+  const tok = ++sqToken;
+  let q = sb.from('messages').select('id,room_id,sender_id,sender_username,content,audio_url,created_at').in('room_id', ids);
+  if (from) q = q.eq('sender_id', from);
+  if (since) q = q.gte('created_at', new Date(since + 'T00:00:00').toISOString());
+  if (until) q = q.lte('created_at', new Date(until + 'T23:59:59.999').toISOString());
+  if (text) q = q.ilike('content', '%' + text.replace(/[\\%_]/g, '\\$&') + '%');
+  const { data, error } = await q.order('created_at', { ascending: false }).range(sqOffset, sqOffset + 49);
+  if (tok !== sqToken) return;
+  if (error) return err.textContent = 'Search failed: ' + error.message;
+  const res = $('sqRes');
+  (data || []).forEach(m => {
+    const r = rooms[m.room_id];
+    res.append(h('button', { type: 'button', class: 'sres', onclick: () => goToMessage(m.room_id, m.id) },
+      h('div', { class: 'sres-top' }, (r ? roomTitle(r) : 'Chat') + ' · @' + nameOf(m.room_id, m.sender_id, m.sender_username) + ' · ' + fmt(m.created_at)),
+      h('div', { class: 'sres-txt' }, m.content ? hl(m.content, text) : '🎤 Voice note')));
+  });
+  sqOffset += (data || []).length;
+  $('sqMore').hidden = !data || data.length < 50;
+  $('sqCount').textContent = sqOffset ? sqOffset + ' found' + (data.length === 50 ? ' so far' : '') : 'No messages found.';
+}
+$('openSearch').onclick = () => openSearch('');
+$('chatSearch').onclick = () => openSearch(active);
+$('sqClose').onclick = () => $('searchDlg').close();
+$('sqClear').onclick = () => { $('sqText').value = ''; $('sqSince').value = ''; $('sqUntil').value = ''; $('sqFrom').value = ''; $('sqRoom').value = ''; $('sqRes').replaceChildren(); $('sqCount').textContent = ''; $('sqMore').hidden = true; $('sqErr').textContent = ''; };
+$('sqMore').onclick = () => runSearch(true);
+$('searchForm').onsubmit = e => { e.preventDefault(); runSearch(false); };
+
+/* ---------- Starred messages: private bookmarks across all chats ---------- */
+function paintStar(btn, on) { btn.textContent = on ? '⭐' : '☆'; btn.classList.toggle('on', on); }
+async function toggleStar(m, btn) {
+  const on = !starSet.has(m.id);
+  if (on) starSet.add(m.id); else starSet.delete(m.id);
+  paintStar(btn, on);
+  const { error } = on
+    ? await sb.from('starred_messages').insert({ user_id: me.id, message_id: m.id, room_id: m.room_id })
+    : await sb.from('starred_messages').delete().match({ user_id: me.id, message_id: m.id });
+  if (error && error.code !== '23505') {
+    if (on) starSet.delete(m.id); else starSet.add(m.id);
+    paintStar(btn, !on); toast('Could not change the star: ' + error.message); return;
+  }
+  if (on) toast('⭐ Starred. Only you can see it.');
+}
+async function loadStarred() {
+  $('stList').replaceChildren(h('p', { class: 'empty' }, 'Loading…'));
+  const rows = [];
+  for (let f = 0; ; f += 500) {
+    const { data, error } = await sb.from('starred_messages')
+      .select('message_id,room_id,created_at,messages(id,content,audio_url,sender_id,sender_username,created_at)')
+      .eq('user_id', me.id).order('created_at', { ascending: false }).range(f, f + 499);
+    if (error) { toast('Could not load stars: ' + error.message); break; }
+    rows.push(...(data || []));
+    if (!data || data.length < 500) break;
+  }
+  starRows = rows.filter(r => r.messages);
+  drawStarred();
+}
+function drawStarred() {
+  const txt = $('stFilter').value.trim().toLowerCase(), room = $('stRoom').value, list = $('stList');
+  const rows = starRows.filter(r => (!room || r.room_id === room) && (!txt || (r.messages.content || '').toLowerCase().includes(txt)));
+  list.replaceChildren();
+  $('stCount').textContent = starRows.length ? rows.length + ' of ' + starRows.length + ' starred' : '';
+  if (!rows.length) { list.append(h('p', { class: 'empty' }, starRows.length ? 'Nothing matches.' : 'No starred messages yet. Tap the ☆ under any message to save it here.')); return; }
+  rows.forEach(r => {
+    const m = r.messages, rm = rooms[r.room_id];
+    list.append(h('div', { class: 'sres' },
+      h('div', { class: 'sres-top' }, (rm ? roomTitle(rm) : 'Chat') + ' · @' + nameOf(r.room_id, m.sender_id, m.sender_username) + ' · ' + fmt(m.created_at)),
+      h('div', { class: 'sres-txt' }, m.content ? stripMarkdown(m.content) : '🎤 Voice note'),
+      h('div', { class: 'row end', style: 'margin-top:.4rem' },
+        h('button', { type: 'button', class: 'ghost', onclick: () => unstar(r) }, 'Remove ⭐'),
+        h('button', { type: 'button', class: 'primary', onclick: () => goToMessage(r.room_id, m.id) }, 'Go to message'))));
+  });
+}
+async function unstar(row) {
+  const { error } = await sb.from('starred_messages').delete().match({ user_id: me.id, message_id: row.message_id });
+  if (error) return toast('Could not remove the star: ' + error.message);
+  starRows = starRows.filter(r => r !== row); starSet.delete(row.message_id);
+  const b = document.querySelector(`[data-id="${row.message_id}"] .star`); if (b) paintStar(b, false);
+  drawStarred();
+}
+$('openStarred').onclick = async () => {
+  $('stFilter').value = '';
+  $('stRoom').replaceChildren(h('option', { value: '' }, 'All chats'), ...roomsSorted().map(r => h('option', { value: r.id }, roomTitle(r))));
+  $('starDlg').showModal(); await loadStarred();
+};
+$('stClose').onclick = () => $('starDlg').close();
+$('stFilter').oninput = drawStarred; $('stRoom').onchange = drawStarred;
 
 /* ---------- Start ---------- */
 (async () => {

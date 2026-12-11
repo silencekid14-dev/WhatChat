@@ -33,6 +33,11 @@ WhatChat is a fast, lightweight messaging app that runs in any browser and insta
 - Edit and delete your own messages
 - Text formatting: **bold**, _italic_, ~~strikethrough~~ and `code`
 - Typing indicator, online dot and unread counters
+- Message ticks: one tick saved, two ticks delivered, blue ticks seen
+- Time-locked messages with a countdown (the text stays locked on the server until the time arrives)
+- Smart search across all chats, filtered by words, chat, person and dates, with jump-to-message
+- Starred messages: private bookmarks from every chat in one place
+- **WhatChat Updates**: a read-only official chat where every user receives news about new features
 
 **Profiles**
 - Profile picture, bio and changeable username
@@ -110,6 +115,7 @@ WhatChat uses third-party components, such as `@supabase/supabase-js` and `web-p
 
 | Version | What's new |
 |---|---|
+| **1.1.0** | Message ticks, time-locked messages, tidier emoji picker, smart search, starred messages, the WhatChat Updates chat |
 | **1.0.0** | First full release: accounts, 1-on-1 and group chats, realtime messages, reactions, profiles and pictures, voice notes, edit/delete, push notifications with unread badge, installable app |
 
 ---

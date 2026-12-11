@@ -31,6 +31,7 @@ Live example (after you deploy): `https://YOURNAME.github.io/whatchat/`
 2. Open **SQL Editor** → **New query**
 3. Paste all of `schema.sql` → **Run**
 4. New query again → paste all of `schema-update.sql` → **Run** (always **after** `schema.sql`; safe to run again)
+   Then run these, one new query each, **in this order** (all safe to run again): `shc.sql`, `ticks_and_locks.sql`, `search_stars_updates.sql`
 5. **Authentication → Sign In / Providers → Email**: keep **Enable email provider** ON and turn **Confirm email** OFF → **Save**
 6. (Recommended) Turn **Enable magic links and email OTP** OFF
 7. **Project Settings → API**: copy the **Project URL** and the **publishable key** (the older **anon public** key also works)
@@ -92,6 +93,19 @@ Notes:
 
 ---
 
+## Posting news to everyone (WhatChat Updates)
+
+Every account sees a read-only chat called **WhatChat Updates**. Only you can write to it, from the Supabase **SQL Editor** (nobody can write to it from the app). Use a new `slug` each time (the slug stops the same news from being posted twice):
+
+```sql
+insert into public.app_updates (slug, body) values
+('my-new-feature', $b$Hey! WhatChat now has ... 💚$b$);
+```
+
+Everyone sees it instantly with an unread badge. `**bold**` and line breaks work.
+
+---
+
 ## Install as an app
 
 - **Windows / Chrome / Edge**: open the site → install icon in the address bar
@@ -120,5 +134,8 @@ Notes:
 | `icon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` | App icon (iPhone and Android need the PNGs) |
 | `schema.sql` | Database tables and security (run first) |
 | `schema-update.sql` | Profiles, avatars, unread counts, push tables (run second) |
+| `shc.sql` | Edit, voice notes, guests (run third) |
+| `ticks_and_locks.sql` | Message ticks and time-locked messages (run fourth) |
+| `search_stars_updates.sql` | Search index, starred messages, the WhatChat Updates chat (run fifth) |
 | `supabase/functions/push/index.ts` | Sends push when the app is closed (not uploaded to GitHub Pages) |
 | `generate-vapid.js` | Makes push keys on your PC if you need new ones |
