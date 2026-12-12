@@ -32,6 +32,7 @@ Live example (after you deploy): `https://YOURNAME.github.io/whatchat/`
 3. Paste all of `schema.sql` → **Run**
 4. New query again → paste all of `schema-update.sql` → **Run** (always **after** `schema.sql`; safe to run again)
    Then run these, one new query each, **in this order** (all safe to run again): `shc.sql`, `ticks_and_locks.sql`, `search_stars_updates.sql`
+   (`whatchat_ai.sql` comes later, in the WhatChat AI section below)
 5. **Authentication → Sign In / Providers → Email**: keep **Enable email provider** ON and turn **Confirm email** OFF → **Save**
 6. (Recommended) Turn **Enable magic links and email OTP** OFF
 7. **Project Settings → API**: copy the **Project URL** and the **publishable key** (the older **anon public** key also works)
@@ -106,6 +107,24 @@ Everyone sees it instantly with an unread badge. `**bold**` and line breaks work
 
 ---
 
+## WhatChat AI (Google Gemini)
+
+Every account gets a chat called **WhatChat AI** that replies using Google's Gemini and remembers earlier conversations. The Gemini key stays on the server as a secret and is **never** put in `app.js`.
+
+1. Create a key at [Google AI Studio](https://aistudio.google.com/apikey).
+2. Supabase → **Edge Functions → Secrets** → add `GEMINI_API_KEY` = your key. Optional: `GEMINI_MODEL` (default `gemini-flash-latest`) and `ALLOWED_ORIGIN` (for example `https://YOURNAME.github.io`).
+3. **Edge Functions → Deploy a new function → Via Editor**. Name it `ai-chat`, paste all of `supabase/functions/ai-chat/index.ts`, deploy. In its settings turn **Verify JWT** OFF (the function checks the login itself).
+4. SQL Editor → run `whatchat_ai.sql` (after `search_stars_updates.sql`). It also posts a welcome note in WhatChat Updates, so do this last.
+5. Test: open **WhatChat AI** in the chat list and say hello.
+
+Good to know:
+- Guests cannot use it. Each person is limited to 30 messages an hour and 200 a day (change `CFG` in the function).
+- Long chats are folded into short memory notes so the AI keeps remembering without sending everything every time.
+- The 🧹 button deletes a person's messages and notes.
+- Messages go to Google. On Google's free tier they may be used to improve Google products; a paid Gemini plan keeps them out. Check Google's current terms and tell your users.
+
+---
+
 ## Install as an app
 
 - **Windows / Chrome / Edge**: open the site → install icon in the address bar
@@ -137,5 +156,7 @@ Everyone sees it instantly with an unread badge. `**bold**` and line breaks work
 | `shc.sql` | Edit, voice notes, guests (run third) |
 | `ticks_and_locks.sql` | Message ticks and time-locked messages (run fourth) |
 | `search_stars_updates.sql` | Search index, starred messages, the WhatChat Updates chat (run fifth) |
+| `whatchat_ai.sql` | WhatChat AI history, memory and the announcement (run sixth) |
+| `supabase/functions/ai-chat/index.ts` | The WhatChat AI function that talks to Gemini (not uploaded to GitHub Pages) |
 | `supabase/functions/push/index.ts` | Sends push when the app is closed (not uploaded to GitHub Pages) |
 | `generate-vapid.js` | Makes push keys on your PC if you need new ones |

@@ -15,6 +15,7 @@ let typingChannel = null, typingTimer = null, lastTypingSent = 0, heartbeat = nu
 let editingMsg = null;
 let locks = [], lastDayKey = '';
 let starSet = new Set(), starRows = [], updatesList = [], updReadAt = null, updatesOpen = false, sqOffset = 0, sqToken = 0;
+let aiOpen = false, aiMsgs = [], aiBusy = false, aiMore = false;
 let selectedMsg = null;
 let mediaRecorder = null;
 let audioChunks = [];
@@ -116,7 +117,7 @@ function showAuth() {
   if (channel) { sb.removeChannel(channel); channel = null; }
   if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
   clearInterval(heartbeat); heartbeat = null;
-  me = null; rooms = {}; unread = {}; requests = []; active = null; msgs = []; locks = []; updatesList = []; updReadAt = null; updatesOpen = false; starSet = new Set();
+  me = null; rooms = {}; unread = {}; requests = []; active = null; msgs = []; locks = []; updatesList = []; updReadAt = null; updatesOpen = false; starSet = new Set(); aiMsgs = []; aiOpen = false; aiBusy = false; aiMore = false;
   $('userSlideout').classList.remove('open'); $('app').classList.remove('chat-open');
   $('chat').hidden = true; $('placeholder').hidden = false;
   $('app').hidden = true; $('auth').hidden = false; $('p').value = '';
@@ -362,6 +363,7 @@ function renderList() {
   const arr = Object.values(rooms).sort((a, b) => new Date(b.last?.created_at || b.created_at) - new Date(a.last?.created_at || a.created_at));
   $('empty').hidden = arr.length > 0 || requests.length > 0;
   list.append(updatesItem());
+  list.append(aiItem());
   
   arr.forEach(r => {
     const t = roomTitle(r), n = unread[r.id] || 0;
@@ -517,7 +519,7 @@ $('closeSlideout').onclick = () => $('userSlideout').classList.remove('open');
 /* ---------- Chat & Editing ---------- */
 async function openRoom(id, jumpId) {
   if (!rooms[id]) return;
-  active = id; unread[id] = 0; updatesOpen = false; $('composerArea').hidden = false; $('chatSearch').hidden = false; renderList();
+  active = id; unread[id] = 0; updatesOpen = false; setAiMode(false); $('composerArea').hidden = false; $('chatSearch').hidden = false; renderList();
   markRead(id);
   
   if (typingChannel) sb.removeChannel(typingChannel);
@@ -573,7 +575,7 @@ async function openRoom(id, jumpId) {
 }
 
 function closeChat() { 
-  active = null; updatesOpen = false; $('composerArea').hidden = false; $('chat').hidden = true; $('placeholder').hidden = false; $('app').classList.remove('chat-open'); renderList(); 
+  active = null; updatesOpen = false; setAiMode(false); $('composerArea').hidden = false; $('chat').hidden = true; $('placeholder').hidden = false; $('app').classList.remove('chat-open'); renderList(); 
   $('userSlideout').classList.remove('open');
   if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
   cancelEdit(); 
@@ -827,7 +829,8 @@ box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e
 
 $('composer').onsubmit = async e => {
   e.preventDefault();
-  const text = box.value.trim(); 
+  const text = box.value.trim();
+  if (aiOpen) return sendAi(text);
   if (!text || !active) return;
   
   if (editingMsg) {
@@ -1169,7 +1172,7 @@ function renderUpdates() {
 }
 function openUpdates() {
   if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
-  active = null; updatesOpen = true; cancelEdit();
+  active = null; updatesOpen = true; setAiMode(false); cancelEdit();
   $('userSlideout').classList.remove('open');
   $('title').textContent = UPD_NAME;
   $('sub').textContent = 'Official news from WhatChat · replies are turned off';
@@ -1306,6 +1309,114 @@ $('openStarred').onclick = async () => {
 };
 $('stClose').onclick = () => $('starDlg').close();
 $('stFilter').oninput = drawStarred; $('stRoom').onchange = drawStarred;
+
+/* ---------- WhatChat AI (Google Gemini, through a Supabase Edge Function) ---------- */
+// The Gemini key is never in this file: the "ai-chat" function holds it as a secret.
+const AI_NAME = 'WhatChat AI', AI_MAX = 2000;
+
+function setAiMode(on) {
+  aiOpen = on;
+  $('lockBtn').hidden = on; $('recordBtn').hidden = on; $('aiClear').hidden = !on;
+  if (on) $('chatSearch').hidden = true;
+  box.placeholder = on ? 'Ask WhatChat AI anything' : 'Write message';
+}
+
+function aiItem() {
+  return h('button', { class: 'item upditem' + (aiOpen ? ' on' : ''), onclick: openAi },
+    h('img', { src: 'icon-192.png', class: 'ava', alt: '', style: 'width:42px;height:42px' }),
+    h('span', { class: 't' },
+      h('b', {}, AI_NAME + ' ', h('span', { class: 'aibadge' }, 'AI')),
+      h('small', {}, 'Ask me anything · I remember our chats')));
+}
+
+function aiBubble(m) {
+  const mine = m.role === 'user';
+  return h('div', { class: 'msg aimsg ' + (mine ? 'mine' : 'theirs') },
+    mine ? null : h('div', { class: 'who' }, AI_NAME),
+    h('div', { class: 'txt', html: parseMarkdown(m.content) }),
+    h('div', { class: 'meta' }, fmt(m.created_at)));
+}
+
+function renderAi(mode) {
+  const list = $('msgs'), prevH = list.scrollHeight;
+  list.replaceChildren(h('div', { class: 'ainote' },
+    'Hey! I am WhatChat AI 💚 I am an AI, so I can make mistakes. Your messages here are sent to Google Gemini to write my replies, so please do not share passwords or private secrets. I keep notes of our chats so I can remember you. Tap 🧹 at the top any time and I will forget everything.'));
+  if (aiMore) list.append(h('button', { class: 'ghost aimore', type: 'button', onclick: () => loadAi(true) }, 'Show earlier messages'));
+  let day = '';
+  aiMsgs.forEach(m => {
+    const k = dayKey(m.created_at);
+    if (k !== day) { day = k; list.append(h('div', { class: 'day' }, new Date(m.created_at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }))); }
+    list.append(aiBubble(m));
+  });
+  if (!aiMsgs.length) list.append(h('div', { class: 'empty' }, 'Say hello to start. I will remember what we talk about. 👋'));
+  list.scrollTop = mode === 'keep' ? list.scrollHeight - prevH : list.scrollHeight;
+}
+
+async function loadAi(older) {
+  let q = sb.from('ai_messages').select('id,role,content,created_at').order('created_at', { ascending: false }).limit(60);
+  if (older && aiMsgs.length) q = q.lt('created_at', aiMsgs[0].created_at);
+  const { data, error } = await q;
+  if (!aiOpen) return;
+  if (error) { $('msgs').replaceChildren(h('div', { class: 'empty' }, 'WhatChat AI is not switched on yet.')); return; }
+  const page = (data || []).slice().reverse();
+  aiMore = (data || []).length === 60;
+  aiMsgs = older ? [...page, ...aiMsgs] : page;
+  renderAi(older ? 'keep' : 'bottom');
+}
+
+async function openAi() {
+  if (me.is_guest) { toast('Claim your username to chat with WhatChat AI.'); return $('claimDlg').showModal(); }
+  if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
+  active = null; updatesOpen = false; cancelEdit(); setAiMode(true);
+  $('userSlideout').classList.remove('open');
+  $('title').textContent = AI_NAME;
+  $('sub').textContent = 'AI assistant · remembers your chats';
+  $('chatAva').replaceChildren(h('img', { src: 'icon-192.png', class: 'ava', alt: '', style: 'width:36px;height:36px' }));
+  $('typing').hidden = true; $('composerArea').hidden = false;
+  $('placeholder').hidden = true; $('chat').hidden = false; $('app').classList.add('chat-open');
+  renderList();
+  $('msgs').replaceChildren(h('div', { class: 'empty' }, 'Loading…'));
+  await loadAi(false);
+}
+
+async function aiErrorText(error) {
+  try {
+    if (error.context && error.context.status === 404) return 'WhatChat AI is not switched on yet.';
+    const j = await error.context.json();
+    return j.message || null;
+  } catch { return null; }
+}
+
+async function sendAi(text) {
+  if (!text) return;
+  if (aiBusy) return toast('One moment, I am still answering.');
+  if (text.length > AI_MAX) return toast('Please keep it under ' + AI_MAX + ' characters.');
+  aiBusy = true; box.value = ''; sync();
+  const mine = { id: '', role: 'user', content: text, created_at: new Date().toISOString() };
+  aiMsgs.push(mine); renderAi();
+  $('typing').replaceChildren('WhatChat AI is thinking', h('span', {}, '.'), h('span', {}, '.'), h('span', {}, '.'));
+  $('typing').hidden = false;
+  const { data, error } = await sb.functions.invoke('ai-chat', { body: { text } });
+  $('typing').hidden = true; aiBusy = false;
+  if (!aiOpen) return; // you left the chat; the reply is saved and will be there next time
+  if (error || !data || !data.reply) {
+    aiMsgs = aiMsgs.filter(x => x !== mine); renderAi();
+    box.value = text; sync();
+    toast((error && await aiErrorText(error)) || (data && data.message) || 'WhatChat AI could not answer right now. Please try again.');
+    return;
+  }
+  mine.id = data.user.id; mine.created_at = data.user.created_at;
+  aiMsgs.push({ id: data.model.id, role: 'model', content: data.reply, created_at: data.model.created_at });
+  renderAi();
+}
+
+$('aiClear').onclick = async () => {
+  if (!confirm('Make WhatChat AI forget all your messages and notes? This cannot be undone.')) return;
+  const { error } = await sb.rpc('clear_ai_memory');
+  if (error) return toast('Could not clear: ' + error.message);
+  aiMsgs = []; aiMore = false; renderAi();
+  toast('Done. WhatChat AI has forgotten your chats.');
+};
 
 /* ---------- Start ---------- */
 (async () => {

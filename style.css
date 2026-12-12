@@ -235,3 +235,9 @@ mark{background:rgba(60,207,180,.35);color:inherit;border-radius:3px;padding:0 .
 .official{color:var(--accent);font-size:.85em}
 .updmsg{user-select:text;cursor:default;max-width:min(88%,560px)}
 .upditem img.ava{object-fit:cover;padding:0}
+
+/* WhatChat AI */
+.aibadge{font-size:.62rem;font-weight:700;background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:.05rem .35rem;margin-left:.2rem;vertical-align:middle}
+.aimsg{user-select:text;cursor:default}
+.ainote{align-self:center;max-width:min(92%,520px);text-align:center;color:var(--mute);font-size:.8rem;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.6rem .8rem;margin:.2rem 0 .5rem}
+.aimore{align-self:center;padding:.3rem .8rem;font-size:.85rem}

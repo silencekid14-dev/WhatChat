@@ -38,6 +38,7 @@ WhatChat is a fast, lightweight messaging app that runs in any browser and insta
 - Smart search across all chats, filtered by words, chat, person and dates, with jump-to-message
 - Starred messages: private bookmarks from every chat in one place
 - **WhatChat Updates**: a read-only official chat where every user receives news about new features
+- **WhatChat AI**: a built-in assistant (Google Gemini) that chats in your language and remembers your conversations, with a button to make it forget everything
 
 **Profiles**
 - Profile picture, bio and changeable username
@@ -109,12 +110,13 @@ Want to use WhatChat commercially, license it, partner on it or invest in it? **
 
 ## Third-party software
 
-WhatChat uses third-party components, such as `@supabase/supabase-js` and `web-push`, which keep their own licenses. The Ars License does not change those.
+WhatChat uses third-party components, such as `@supabase/supabase-js` and `web-push`, and the Google Gemini API (used through your own API key), which keep their own licenses and terms. The Ars License does not change those.
 
 ## Version history
 
 | Version | What's new |
 |---|---|
+| **1.2.0** | WhatChat AI, an assistant with memory powered by Google Gemini |
 | **1.1.0** | Message ticks, time-locked messages, tidier emoji picker, smart search, starred messages, the WhatChat Updates chat |
 | **1.0.0** | First full release: accounts, 1-on-1 and group chats, realtime messages, reactions, profiles and pictures, voice notes, edit/delete, push notifications with unread badge, installable app |
 
