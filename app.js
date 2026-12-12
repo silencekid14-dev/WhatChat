@@ -1315,6 +1315,8 @@ $('stFilter').oninput = drawStarred; $('stRoom').onchange = drawStarred;
 /* ---------- WhatChat AI (Google Gemini, through a Supabase Edge Function) ---------- */
 // The Gemini key is never in this file: the "ai-chat" function holds it as a secret.
 const AI_NAME = 'WhatChat AI', AI_MAX = 2000;
+// The Supabase function's URL name. Yours was deployed as "smart-responder" (Supabase keeps the original URL name even if the display name is changed).
+const AI_FUNCTION = 'smart-responder';
 
 function setAiMode(on) {
   aiOpen = on;
@@ -1383,11 +1385,15 @@ async function openAi() {
 }
 
 async function aiErrorText(error) {
+  const st = error && error.context && error.context.status;
   try {
-    if (error.context && error.context.status === 404) return 'WhatChat AI is not switched on yet.';
-    const j = await error.context.json();
-    return j.message || null;
-  } catch { return null; }
+    if (st === 404) return 'WhatChat AI is not switched on yet (function not found).';
+    if (error.context && typeof error.context.json === 'function') {
+      const j = await error.context.json();
+      if (j && (j.message || j.msg)) return j.message || j.msg;
+    }
+  } catch { /* fall through */ }
+  return 'Could not reach WhatChat AI (' + (st || (error && error.name) || 'error') + '). Please try again.';
 }
 
 async function sendAi(text) {
@@ -1399,7 +1405,7 @@ async function sendAi(text) {
   aiMsgs.push(mine); renderAi();
   $('typing').replaceChildren('WhatChat AI is thinking', h('span', {}, '.'), h('span', {}, '.'), h('span', {}, '.'));
   $('typing').hidden = false;
-  const { data, error } = await sb.functions.invoke('ai-chat', { body: { text } });
+  const { data, error } = await sb.functions.invoke(AI_FUNCTION, { body: { text } });
   $('typing').hidden = true; aiBusy = false;
   if (!aiOpen) return; // you left the chat; the reply is saved and will be there next time
   if (error || !data || !data.reply) {
