@@ -813,7 +813,9 @@ const box = $('box');
 const sync = () => { 
   $('send').disabled = !box.value.trim() && !editingMsg; 
   box.style.height = 'auto'; 
-  box.style.height = Math.min(box.scrollHeight, 140) + 'px'; 
+  // When the composer is hidden the browser reports a height of 0: keep the CSS height then, or the box ends up squashed
+  const hgt = box.scrollHeight;
+  box.style.height = hgt ? Math.min(hgt, 140) + 'px' : '';
 };
 box.addEventListener('input', () => {
   sync();
@@ -1374,6 +1376,7 @@ async function openAi() {
   $('chatAva').replaceChildren(h('img', { src: 'icon-192.png', class: 'ava', alt: '', style: 'width:36px;height:36px' }));
   $('typing').hidden = true; $('composerArea').hidden = false;
   $('placeholder').hidden = true; $('chat').hidden = false; $('app').classList.add('chat-open');
+  sync();
   renderList();
   $('msgs').replaceChildren(h('div', { class: 'empty' }, 'Loading…'));
   await loadAi(false);

@@ -241,3 +241,5 @@ mark{background:rgba(60,207,180,.35);color:inherit;border-radius:3px;padding:0 .
 .aimsg{user-select:text;cursor:default}
 .ainote{align-self:center;max-width:min(92%,520px);text-align:center;color:var(--mute);font-size:.8rem;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.6rem .8rem;margin:.2rem 0 .5rem}
 .aimore{align-self:center;padding:.3rem .8rem;font-size:.85rem}
+
+#box{min-height:48px}
