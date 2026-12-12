@@ -73,6 +73,36 @@ function parseMarkdown(text) {
 }
 const stripMarkdown = text => text ? text.replace(/[*_~`]/g, '') : '';
 
+/* ---------- PWA Install (DOWNLOAD APP button on login) ---------- */
+let deferredPrompt = null;
+function isStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches
+    || window.navigator.standalone === true
+    || document.referrer.includes('android-app://');
+}
+function showDownloadAppBtn(show) {
+  const btn = $('downloadAppBtn');
+  const hint = $('downloadAppHint');
+  if (!btn) return;
+  if (isStandalone()) { btn.hidden = true; if (hint) hint.hidden = true; return; }
+  btn.hidden = !show;
+  if (hint) hint.hidden = !show;
+}
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  if ($('auth') && !$('auth').hidden) showDownloadAppBtn(true);
+});
+window.addEventListener('appinstalled', () => {
+  deferredPrompt = null;
+  showDownloadAppBtn(false);
+  toast('WhatChat installed. Open it from your home screen!');
+});
+function ensureDownloadAppVisibleOnAuth() {
+  if (isStandalone()) return;
+  if ($('auth') && !$('auth').hidden) showDownloadAppBtn(true);
+}
+
 /* ---------- Auth ---------- */
 function setMode(up) {
   signup = up;
@@ -83,6 +113,25 @@ function setMode(up) {
 }
 $('tabIn').onclick = () => setMode(false);
 $('tabUp').onclick = () => setMode(true);
+
+// DOWNLOAD APP button (shown on login so people install the PWA)
+$('downloadAppBtn').onclick = async () => {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    try {
+      const choice = await deferredPrompt.userChoice;
+      if (choice && choice.outcome === 'accepted') showDownloadAppBtn(false);
+    } catch { /* ignore */ }
+    deferredPrompt = null;
+    return;
+  }
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  if (isIOS) {
+    toast('On iPhone/iPad: tap Share → Add to Home Screen');
+  } else {
+    toast('Use your browser menu: Install app / Add to Home screen');
+  }
+};
 
 $('authForm').onsubmit = async e => {
   e.preventDefault();
@@ -123,6 +172,7 @@ function showAuth() {
   $('app').hidden = true; $('auth').hidden = false; $('p').value = '';
   $('guestBanner').hidden = true; document.body.classList.remove('guest');
   cancelEdit();
+  ensureDownloadAppVisibleOnAuth();
 }
 sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') showAuth(); });
 
@@ -136,6 +186,7 @@ async function boot(user) {
   
   renderMe();
   $('auth').hidden = true; $('app').hidden = false;
+  showDownloadAppBtn(false);
   
   if (me.is_guest) {
     $('guestBanner').hidden = false;
@@ -1446,7 +1497,7 @@ $('aiClear').onclick = async () => {
       if (rooms[id]) openRoom(id);
     });
   }
-  if (PLACEHOLDER) { $('auth').hidden = false; $('authErr').textContent = 'Paste your Supabase keys in app.js'; return; }
+  if (PLACEHOLDER) { $('auth').hidden = false; $('authErr').textContent = 'Paste your Supabase keys in app.js'; ensureDownloadAppVisibleOnAuth(); return; }
   
   const { data } = await sb.auth.getSession();
   if (data.session) {

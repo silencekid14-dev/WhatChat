@@ -243,3 +243,24 @@ mark{background:rgba(60,207,180,.35);color:inherit;border-radius:3px;padding:0 .
 .aimore{align-self:center;padding:.3rem .8rem;font-size:.85rem}
 
 #box{min-height:48px}
+
+/* DOWNLOAD APP button (login screen) */
+.download-app-btn{
+  width:100%;
+  margin-top:.55rem;
+  background:var(--panel2);
+  color:var(--accent);
+  border:1px solid var(--accent);
+  font-weight:700;
+  letter-spacing:.04em;
+  padding:.7rem .9rem;
+  border-radius:12px;
+}
+.download-app-btn:hover{background:var(--accent);color:var(--accent-ink)}
+.download-app-hint{
+  margin:.35rem 0 0;
+  font-size:.78rem;
+  color:var(--mute);
+  text-align:center;
+  line-height:1.35;
+}
