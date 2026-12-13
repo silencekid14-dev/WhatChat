@@ -567,6 +567,19 @@ function openUserProfile(user) {
 
 $('closeSlideout').onclick = () => $('userSlideout').classList.remove('open');
 
+// Info panel for the two built-in chats (WhatChat Updates and WhatChat AI), so tapping their
+// header never shows the person from the chat you opened before.
+function openBotProfile(kind) {
+  const ai = kind === 'ai';
+  $('slideoutName').textContent = ai ? 'WhatChat AI' : 'WhatChat Updates ✓';
+  $('slideoutBio').textContent = ai
+    ? 'Your friendly AI assistant. It remembers your chats, and the 🧹 button makes it forget everything.'
+    : 'Official news from the WhatChat team. Replies are turned off here.';
+  $('slideoutAva').replaceChildren(h('img', { src: 'icon-192.png', class: 'ava', alt: '', style: 'width:100px;height:100px' }));
+  $('slideoutTime').textContent = ai ? 'AI assistant · powered by Google Gemini' : 'Official WhatChat account';
+  $('userSlideout').classList.add('open');
+}
+
 /* ---------- Chat & Editing ---------- */
 async function openRoom(id, jumpId) {
   if (!rooms[id]) return;
@@ -1227,6 +1240,7 @@ function openUpdates() {
   if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
   active = null; updatesOpen = true; setAiMode(false); cancelEdit();
   $('userSlideout').classList.remove('open');
+  $('chatHeaderProfile').onclick = () => openBotProfile('updates');
   $('title').textContent = UPD_NAME;
   $('sub').textContent = 'Official news from WhatChat · replies are turned off';
   $('chatAva').replaceChildren(h('img', { src: 'icon-192.png', class: 'ava', alt: '', style: 'width:36px;height:36px' }));
@@ -1424,6 +1438,7 @@ async function openAi() {
   if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
   active = null; updatesOpen = false; cancelEdit(); setAiMode(true);
   $('userSlideout').classList.remove('open');
+  $('chatHeaderProfile').onclick = () => openBotProfile('ai');
   $('title').textContent = AI_NAME;
   $('sub').textContent = 'AI assistant · remembers your chats';
   $('chatAva').replaceChildren(h('img', { src: 'icon-192.png', class: 'ava', alt: '', style: 'width:36px;height:36px' }));
