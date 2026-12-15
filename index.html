@@ -15,24 +15,25 @@
 
 <!-- Guest Banner -->
 <div id="guestBanner" hidden>
-  Chatting as <b id="guestName"></b> · <button id="claimBtn" class="primary" style="padding: 0.2rem 0.5rem; margin-left: 0.5rem; font-size: 0.8rem;">Claim Username</button>
+  <span data-i18n="chatAs">Chatting as</span> <b id="guestName"></b> · <button id="claimBtn" class="primary" style="padding: 0.2rem 0.5rem; margin-left: 0.5rem; font-size: 0.8rem;" data-i18n="claimU">Claim Username</button>
 </div>
 
 <main id="auth" hidden>
   <form id="authForm" autocomplete="on">
+    <button type="button" id="langBtnAuth" class="ghost lang-auth">🌐 <span data-i18n="chLang">Change Language</span></button>
     <h1>WhatChat</h1>
-    <p class="tagline">Text your people. No phone number needed.</p>
-    <div class="tabs"><button type="button" id="tabIn" class="on">Log in</button><button type="button" id="tabUp">Sign up</button></div>
-    <label>Username
+    <p class="tagline" data-i18n="tag">Text your people. No phone number needed.</p>
+    <div class="tabs"><button type="button" id="tabIn" class="on" data-i18n="logIn">Log in</button><button type="button" id="tabUp" data-i18n="signUp">Sign up</button></div>
+    <label><span data-i18n="user">Username</span>
       <span class="at"><b>@</b><input id="u" name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" placeholder="alex"></span>
     </label>
-    <label>Password
-      <input id="p" name="password" type="password" autocomplete="current-password" required minlength="6" placeholder="At least 6 characters">
+    <label><span data-i18n="pass">Password</span>
+      <input id="p" name="password" type="password" autocomplete="current-password" required minlength="6" placeholder="At least 6 characters" data-i18n-ph="pass6">
     </label>
     <p id="authErr" class="err"></p>
-    <button id="authGo" class="primary" type="submit">Log in</button>
-    <button type="button" id="downloadAppBtn" class="download-app-btn">DOWNLOAD APP</button>
-    <p id="downloadAppHint" class="download-app-hint">Install WhatChat on your phone or computer for the best experience (no browser bars).</p>
+    <button id="authGo" class="primary" type="submit" data-i18n="logIn">Log in</button>
+    <button type="button" id="downloadAppBtn" class="download-app-btn" data-i18n="dlApp">DOWNLOAD APP</button>
+    <p id="downloadAppHint" class="download-app-hint" data-i18n="dlHint">Install WhatChat on your phone or computer for the best experience (no browser bars).</p>
   </form>
 </main>
 
@@ -44,23 +45,24 @@
         <span id="meName"></span>
       </button>
       <div class="row">
-        <button id="copyLinkBtn" class="ghost" title="Copy Chat Link">🔗</button>
-        <button id="bell" class="ghost" type="button" title="Enable notifications" aria-label="Enable notifications">🔕</button>
-        <button id="logout" class="ghost">Log out</button>
+        <button id="langBtn" class="ghost" type="button" title="Change Language" aria-label="Change Language" data-i18n-title="chLang">🌐</button>
+        <button id="copyLinkBtn" class="ghost" title="Copy Chat Link" data-i18n-title="copyLn">🔗</button>
+        <button id="bell" class="ghost" type="button" title="Enable notifications" aria-label="Enable notifications" data-i18n-title="notifOn">🔕</button>
+        <button id="logout" class="ghost" data-i18n="logOut">Log out</button>
       </div>
     </header>
-    <form id="search"><input id="q" placeholder="Find @username to chat" autocomplete="off" aria-label="Find a username"><button class="primary" type="submit">Request</button></form>
-    <div class="sidetools"><button id="openSearch" class="ghost" type="button">🔍 Search</button><button id="openStarred" class="ghost" type="button">⭐ Starred</button></div>
-    <button id="newGroup" class="ghost wide">+ New group</button>
+    <form id="search"><input id="q" placeholder="Find @username to chat" autocomplete="off" aria-label="Find a username" data-i18n-ph="findU"><button class="primary" type="submit" data-i18n="req">Request</button></form>
+    <div class="sidetools"><button id="openSearch" class="ghost" type="button">🔍 <span data-i18n="srch">Search</span></button><button id="openStarred" class="ghost" type="button">⭐ <span data-i18n="strd">Starred</span></button></div>
+    <button id="newGroup" class="ghost wide" data-i18n="newGrp">+ New group</button>
     <section id="reqs"></section>
     <nav id="list" aria-label="Conversations"></nav>
-    <p id="empty" class="empty">No chats yet. Type a friend's @username above to send a request.</p>
+    <p id="empty" class="empty" data-i18n="noChats">No chats yet. Type a friend's @username above to send a request.</p>
   </aside>
   <section id="main">
-    <div id="placeholder" class="empty">Pick a chat, or find someone by @username.</div>
+    <div id="placeholder" class="empty" data-i18n="pick">Pick a chat, or find someone by @username.</div>
     <div id="chat" hidden>
       <header class="head">
-        <button id="back" class="ghost" aria-label="Back to chats">‹</button>
+        <button id="back" class="ghost" aria-label="Back to chats" data-i18n-title="back">‹</button>
         <button id="chatHeaderProfile" class="ghost" style="display:flex;align-items:center;gap:0.6rem;padding:0.2rem;text-align:left;">
           <span id="chatAva"></span>
           <div>
@@ -68,7 +70,7 @@
             <p id="sub"></p>
           </div>
         </button>
-        <button id="chatSearch" class="ghost" type="button" style="margin-left:auto" title="Search this chat" aria-label="Search this chat">🔍</button>
+        <button id="chatSearch" class="ghost" type="button" style="margin-left:auto" title="Search this chat" aria-label="Search this chat" data-i18n-title="srchChat">🔍</button>
         <button id="aiClear" class="ghost" type="button" style="margin-left:auto" title="Make WhatChat AI forget our chats" aria-label="Clear WhatChat AI memory" hidden>🧹</button>
       </header>
       <div id="msgs" aria-live="polite"></div>
@@ -79,7 +81,7 @@
         <!-- Edit/Reply Preview -->
         <div id="editPreview" hidden>
           <div style="border-left: 3px solid var(--accent); padding-left: 0.5rem;">
-            <b id="editTitle" style="color:var(--accent); font-size:0.8rem;">Editing message</b>
+            <b id="editTitle" style="color:var(--accent); font-size:0.8rem;" data-i18n="editing">Editing message</b>
             <div id="editText" style="font-size:0.85rem; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
           </div>
           <button id="cancelEdit" class="ghost" style="padding:0.2rem;">✕</button>
@@ -88,18 +90,18 @@
         <form id="composer">
           <!-- Toolbar -->
           <div id="toolbar">
-            <button type="button" class="tool" data-md="**" title="Bold"><b>B</b></button>
-            <button type="button" class="tool" data-md="_" title="Italic"><i>I</i></button>
-            <button type="button" class="tool" data-md="~~" title="Strikethrough"><s>S</s></button>
-            <button type="button" class="tool" data-md="`" title="Code">&lt;/&gt;</button>
-            <button type="button" id="lockBtn" class="tool" title="Time-locked message">🔒</button>
+            <button type="button" class="tool" data-md="**" title="Bold" data-i18n-title="bold"><b>B</b></button>
+            <button type="button" class="tool" data-md="_" title="Italic" data-i18n-title="ital"><i>I</i></button>
+            <button type="button" class="tool" data-md="~~" title="Strikethrough" data-i18n-title="strike"><s>S</s></button>
+            <button type="button" class="tool" data-md="`" title="Code" data-i18n-title="code">&lt;/&gt;</button>
+            <button type="button" id="lockBtn" class="tool" title="Time-locked message" data-i18n-title="capTip">🔒</button>
             <div style="flex:1"></div>
             <button type="button" id="emojiBtn" class="tool">😀</button>
           </div>
 
           <div style="display:flex; gap:0.5rem; align-items:flex-end; padding: 0.5rem;">
-            <textarea id="box" rows="1" placeholder="Write message" aria-label="Message"></textarea>
-            <button id="send" class="primary" disabled>Send</button>
+            <textarea id="box" rows="1" placeholder="Write message" aria-label="Message" data-i18n-ph="wMsg"></textarea>
+            <button id="send" class="primary" disabled data-i18n="send">Send</button>
             <button id="recordBtn" type="button" class="ghost" style="padding:0.6rem; border-radius:50%; font-size:1.2rem;">🎤</button>
           </div>
         </form>
@@ -110,100 +112,108 @@
 
 <!-- Floating Action Menu for Messages -->
 <div id="msgMenu" hidden>
-  <button id="menuEdit">✏️ Edit</button>
-  <button id="menuDelete" style="color:var(--danger)">🗑️ Delete</button>
+  <button id="menuEdit">✏️ <span data-i18n="edit">Edit</span></button>
+  <button id="menuDelete" style="color:var(--danger)">🗑️ <span data-i18n="del">Delete</span></button>
 </div>
 
 <!-- Profile Modal -->
 <dialog id="profileDlg">
   <form method="dialog" id="profileForm">
-    <h3>My Profile</h3>
+    <h3 data-i18n="myProf">My Profile</h3>
     <div style="display:flex;flex-direction:column;align-items:center;gap:1rem;margin:1rem 0;">
       <div id="profAvaPreview"></div>
       <input type="file" id="avatarInput" accept="image/*" hidden>
-      <button type="button" id="uploadBtn" class="primary">Upload Picture</button>
-      <button type="button" id="removeBtn" class="ghost">Remove Picture</button>
+      <button type="button" id="uploadBtn" class="primary" data-i18n="upPic">Upload Picture</button>
+      <button type="button" id="removeBtn" class="ghost" data-i18n="rmPic">Remove Picture</button>
     </div>
-    <label>Username<input id="profNameInput" maxlength="20" placeholder="new_username" required></label>
-    <label>Bio (50 chars)<input id="profBioInput" maxlength="50" placeholder="Tell people about yourself..."></label>
+    <label><span data-i18n="user">Username</span><input id="profNameInput" maxlength="20" placeholder="new_username" required></label>
+    <label><span data-i18n="bio50">Bio (50 chars)</span><input id="profBioInput" maxlength="50" placeholder="Tell people about yourself..." data-i18n-ph="bioPh"></label>
     <p id="profErr" class="err"></p>
-    <div class="row end"><button type="button" id="profCancel" class="ghost">Close</button><button type="button" id="saveProfileBtn" class="primary">Save Changes</button></div>
+    <div class="row end"><button type="button" id="profCancel" class="ghost" data-i18n="close">Close</button><button type="button" id="saveProfileBtn" class="primary" data-i18n="save">Save Changes</button></div>
   </form>
 </dialog>
 
 <!-- Claim Username Modal (For Guests) -->
 <dialog id="claimDlg">
   <form id="claimForm">
-    <h3>Claim your username</h3>
-    <p style="color:var(--mute); font-size:0.9rem; margin-top:0; margin-bottom:1rem;">Keep your chat history and become a permanent member of WhatChat.</p>
-    <label>Username
+    <h3 data-i18n="claimT">Claim your username</h3>
+    <p style="color:var(--mute); font-size:0.9rem; margin-top:0; margin-bottom:1rem;" data-i18n="claimD">Keep your chat history and become a permanent member of WhatChat.</p>
+    <label><span data-i18n="user">Username</span>
       <span class="at"><b>@</b><input id="claimUser" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" placeholder="new_username"></span>
     </label>
-    <label>Password
-      <input id="claimPass" type="password" required minlength="6" placeholder="At least 6 characters">
+    <label><span data-i18n="pass">Password</span>
+      <input id="claimPass" type="password" required minlength="6" placeholder="At least 6 characters" data-i18n-ph="pass6">
     </label>
     <p id="claimErr" class="err"></p>
-    <div class="row end"><button type="button" id="claimCancel" class="ghost">Cancel</button><button class="primary" type="submit">Upgrade Account</button></div>
+    <div class="row end"><button type="button" id="claimCancel" class="ghost" data-i18n="cancel">Cancel</button><button class="primary" type="submit" data-i18n="upgrade">Upgrade Account</button></div>
   </form>
 </dialog>
 
 <dialog id="groupDlg">
   <form id="groupForm" method="dialog">
-    <h3>New group</h3>
-    <label>Group name<input id="gName" maxlength="40" placeholder="Family chat" required></label>
-    <label>Add members by @username
-      <span class="row"><input id="gUser" placeholder="@sara" autocomplete="off"><button type="button" id="gAdd" class="ghost">Add</button></span>
+    <h3 data-i18n="grpT">New group</h3>
+    <label><span data-i18n="grpName">Group name</span><input id="gName" maxlength="40" placeholder="Family chat" required data-i18n-ph="grpPh"></label>
+    <label><span data-i18n="addM">Add members by @username</span>
+      <span class="row"><input id="gUser" placeholder="@sara" autocomplete="off"><button type="button" id="gAdd" class="ghost" data-i18n="add">Add</button></span>
     </label>
     <div id="chips"></div>
     <p id="gErr" class="err"></p>
-    <div class="row end"><button type="button" id="gCancel" class="ghost">Cancel</button><button class="primary" id="gMake" type="submit">Create group</button></div>
+    <div class="row end"><button type="button" id="gCancel" class="ghost" data-i18n="cancel">Cancel</button><button class="primary" id="gMake" type="submit" data-i18n="mkGrp">Create group</button></div>
   </form>
 </dialog>
 
 <dialog id="searchDlg" class="big">
   <form id="searchForm">
-    <h3>🔍 Search messages</h3>
-    <label>Words<input id="sqText" placeholder="What are you looking for?" autocomplete="off"></label>
+    <h3>🔍 <span data-i18n="srchMsgs">Search messages</span></h3>
+    <label><span data-i18n="words">Words</span><input id="sqText" placeholder="What are you looking for?" autocomplete="off" data-i18n-ph="wordsPh"></label>
     <div class="grid2">
-      <label>Chat<select id="sqRoom"></select></label>
-      <label>From<select id="sqFrom"></select></label>
+      <label><span data-i18n="chat">Chat</span><select id="sqRoom"></select></label>
+      <label><span data-i18n="from">From</span><select id="sqFrom"></select></label>
     </div>
     <div class="grid2">
-      <label>Since<input id="sqSince" type="date"></label>
-      <label>Until<input id="sqUntil" type="date"></label>
+      <label><span data-i18n="since">Since</span><input id="sqSince" type="date"></label>
+      <label><span data-i18n="until">Until</span><input id="sqUntil" type="date"></label>
     </div>
     <p id="sqErr" class="err"></p>
-    <div class="row end"><button type="button" id="sqClose" class="ghost">Close</button><button type="button" id="sqClear" class="ghost">Clear</button><button class="primary" type="submit">Search</button></div>
+    <div class="row end"><button type="button" id="sqClose" class="ghost" data-i18n="close">Close</button><button type="button" id="sqClear" class="ghost" data-i18n="clear">Clear</button><button class="primary" type="submit" data-i18n="srch">Search</button></div>
     <p id="sqCount" class="hint"></p>
     <div id="sqRes"></div>
-    <button type="button" id="sqMore" class="ghost" hidden>Load more</button>
+    <button type="button" id="sqMore" class="ghost" hidden data-i18n="more">Load more</button>
   </form>
 </dialog>
 
 <dialog id="starDlg" class="big">
   <form method="dialog" onsubmit="return false">
-    <h3>⭐ Starred messages</h3>
-    <p class="hint" style="margin:0">Only you can see your stars. Tap ☆ under any message to add one.</p>
+    <h3>⭐ <span data-i18n="strdMsgs">Starred messages</span></h3>
+    <p class="hint" style="margin:0" data-i18n="strdHint">Only you can see your stars. Tap ☆ under any message to add one.</p>
     <div class="grid2">
-      <label>Chat<select id="stRoom"></select></label>
-      <label>Find<input id="stFilter" placeholder="Filter words" autocomplete="off"></label>
+      <label><span data-i18n="chat">Chat</span><select id="stRoom"></select></label>
+      <label><span data-i18n="find">Find</span><input id="stFilter" placeholder="Filter words" autocomplete="off" data-i18n-ph="filt"></label>
     </div>
     <p id="stCount" class="hint"></p>
     <div id="stList"></div>
-    <div class="row end"><button type="button" id="stClose" class="ghost">Close</button></div>
+    <div class="row end"><button type="button" id="stClose" class="ghost" data-i18n="close">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="langDlg">
+  <form method="dialog" onsubmit="return false">
+    <h3>🌐 <span data-i18n="chLang">Change Language</span></h3>
+    <div id="langList"></div>
+    <div class="row end"><button type="button" id="langClose" class="ghost" data-i18n="close">Close</button></div>
   </form>
 </dialog>
 
 <dialog id="lockDlg">
   <form id="lockForm">
     <h3>🔒 WELCOME TO WHATCHAT HOLDINGS</h3>
-    <p style="color:var(--mute);font-size:.88rem;margin:0">Your friend sees only the title, the bio and a countdown. The message opens when the timer reaches zero.</p>
-    <label>Title<input id="lkTitle" maxlength="60" placeholder="A surprise for you" required></label>
-    <label>Bio (what is it about?)<input id="lkBio" maxlength="120" placeholder="Open it at midnight..."></label>
-    <label>Message<textarea id="lkMsg" rows="4" maxlength="4000" placeholder="Your secret message" required style="resize:vertical"></textarea></label>
-    <label>Opens at (date &amp; time)<input id="lkTime" type="datetime-local" required></label>
+    <p style="color:var(--mute);font-size:.88rem;margin:0" data-i18n="capIntro">Your friend sees only the title, the bio and a countdown. The message opens when the timer reaches zero.</p>
+    <label><span data-i18n="ttl">Title</span><input id="lkTitle" maxlength="60" placeholder="A surprise for you" required data-i18n-ph="ttlPh"></label>
+    <label><span data-i18n="capBio">Bio (what is it about?)</span><input id="lkBio" maxlength="120" placeholder="Open it at midnight..." data-i18n-ph="capBioPh"></label>
+    <label><span data-i18n="msg">Message</span><textarea id="lkMsg" rows="4" maxlength="4000" placeholder="Your secret message" required style="resize:vertical" data-i18n-ph="secretPh"></textarea></label>
+    <label><span data-i18n="opensAt">Opens at (date & time)</span><input id="lkTime" type="datetime-local" required></label>
     <p id="lkErr" class="err"></p>
-    <div class="row end"><button type="button" id="lkCancel" class="ghost">Cancel</button><button class="primary" id="lkSend" type="submit">Lock &amp; send</button></div>
+    <div class="row end"><button type="button" id="lkCancel" class="ghost" data-i18n="cancel">Cancel</button><button class="primary" id="lkSend" type="submit" data-i18n="lockGo">Lock & send</button></div>
   </form>
 </dialog>
 
@@ -220,6 +230,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

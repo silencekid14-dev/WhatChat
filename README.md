@@ -52,6 +52,7 @@ WhatChat is a fast, lightweight messaging app that runs in any browser and insta
 
 **App experience**
 - Installable app (PWA) for Windows, Android and iPhone
+- 15 languages (including Kiswahili and English) with a 🌐 button on the login screen and in the chat list; the choice is remembered
 - Updates itself with no reinstall
 - Light and dark mode, and a layout that fits phones and desktops
 - Minimal memory use, with no heavy frameworks
@@ -116,6 +117,7 @@ WhatChat uses third-party components, such as `@supabase/supabase-js` and `web-p
 
 | Version | What's new |
 |---|---|
+| **1.3.0** | 15 languages with a 🌐 language switcher |
 | **1.2.0** | WhatChat AI, an assistant with memory powered by Google Gemini |
 | **1.1.0** | Message ticks, time-locked messages, tidier emoji picker, smart search, starred messages, the WhatChat Updates chat |
 | **1.0.0** | First full release: accounts, 1-on-1 and group chats, realtime messages, reactions, profiles and pictures, voice notes, edit/delete, push notifications with unread badge, installable app |

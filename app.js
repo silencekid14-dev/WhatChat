@@ -36,7 +36,7 @@ function h(tag, props = {}, ...kids) {
 let toastT;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 3200); }
 const clean = s => (s || '').trim().replace(/^@/, '').toLowerCase();
-const fmt = d => new Date(d).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fmt = d => new Date(d).toLocaleString(wcLocale(), { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const dayKey = d => new Date(d).toDateString();
 
 function urlBase64ToUint8Array(base64String) {
@@ -96,7 +96,7 @@ window.addEventListener('beforeinstallprompt', e => {
 window.addEventListener('appinstalled', () => {
   deferredPrompt = null;
   showDownloadAppBtn(false);
-  toast('WhatChat installed. Open it from your home screen!');
+  toast(tr('instOk'));
 });
 function ensureDownloadAppVisibleOnAuth() {
   if (isStandalone()) return;
@@ -107,7 +107,7 @@ function ensureDownloadAppVisibleOnAuth() {
 function setMode(up) {
   signup = up;
   $('tabIn').classList.toggle('on', !up); $('tabUp').classList.toggle('on', up);
-  $('authGo').textContent = up ? 'Create account' : 'Log in';
+  $('authGo').textContent = up ? tr('mkAcct') : tr('logIn');
   $('p').autocomplete = up ? 'new-password' : 'current-password';
   $('authErr').textContent = '';
 }
@@ -127,9 +127,9 @@ $('downloadAppBtn').onclick = async () => {
   }
   const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
   if (isIOS) {
-    toast('On iPhone/iPad: tap Share → Add to Home Screen');
+    toast(tr('iosHow'));
   } else {
-    toast('Use your browser menu: Install app / Add to Home screen');
+    toast(tr('brHow'));
   }
 };
 
@@ -137,17 +137,17 @@ $('authForm').onsubmit = async e => {
   e.preventDefault();
   const u = clean($('u').value), p = $('p').value, err = $('authErr');
   err.textContent = '';
-  if (!NAME_RE.test(u)) return err.textContent = 'Username: 3–20 letters, numbers or underscores.';
+  if (!NAME_RE.test(u)) return err.textContent = tr('nameRule');
   $('authGo').disabled = true;
   const email = `${u}@whatchat.app`;
   let res;
   if (signup) {
     res = await sb.auth.signUp({ email, password: p, options: { data: { username: u } } });
-    if (res.error) err.textContent = /database|already|registered/i.test(res.error.message) ? `@${u} is taken. Try another username.` : res.error.message;
-    else if (!res.data.session) err.textContent = 'Account created. Check your email settings.';
+    if (res.error) err.textContent = /database|already|registered/i.test(res.error.message) ? tr('takenTry', { u }) : res.error.message;
+    else if (!res.data.session) err.textContent = tr('acctMade');
   } else {
     res = await sb.auth.signInWithPassword({ email, password: p });
-    if (res.error) err.textContent = 'Wrong username or password.';
+    if (res.error) err.textContent = tr('badPw');
   }
   $('authGo').disabled = false;
   if (!res.error && res.data.session) boot(res.data.session.user);
@@ -234,7 +234,7 @@ $('claimForm').onsubmit = async e => {
   const pass = $('claimPass').value;
   const err = $('claimErr');
   err.textContent = '';
-  if (!NAME_RE.test(newName)) return err.textContent = 'Invalid username.';
+  if (!NAME_RE.test(newName)) return err.textContent = tr('badUser');
   
   $('claimForm').querySelector('button[type="submit"]').disabled = true;
   const email = `${newName}@whatchat.app`;
@@ -259,12 +259,12 @@ $('claimForm').onsubmit = async e => {
   $('guestBanner').hidden = true;
   document.body.classList.remove('guest');
   $('claimDlg').close();
-  toast('Account claimed successfully!');
+  toast(tr('claimed'));
 };
 
 $('copyLinkBtn').onclick = () => {
   const url = `${location.origin}${location.pathname}?chat=${me.username}`;
-  navigator.clipboard.writeText(url).then(() => toast('Chat link copied!')).catch(() => toast('Failed to copy'));
+  navigator.clipboard.writeText(url).then(() => toast(tr('linkOk'))).catch(() => toast(tr('linkFail')));
 };
 
 function renderMe() {
@@ -291,14 +291,14 @@ function drawProfilePreview() {
 $('saveProfileBtn').onclick = async () => {
   const newName = clean($('profNameInput').value);
   const newBio = $('profBioInput').value.trim();
-  if (!NAME_RE.test(newName)) return $('profErr').textContent = 'Invalid name format (3-20 chars).';
+  if (!NAME_RE.test(newName)) return $('profErr').textContent = tr('badName');
   
   $('saveProfileBtn').disabled = true;
   const { error } = await sb.from('profiles').update({ username: newName, bio: newBio }).eq('id', me.id);
   $('saveProfileBtn').disabled = false;
   
   if (error) {
-    if (error.code === '23505') $('profErr').textContent = 'Username already taken.';
+    if (error.code === '23505') $('profErr').textContent = tr('nameTaken');
     else $('profErr').textContent = error.message;
     return;
   }
@@ -306,7 +306,7 @@ $('saveProfileBtn').onclick = async () => {
   me.bio = newBio;
   renderMe();
   await loadRooms();
-  toast('Profile updated');
+  toast(tr('profOk'));
   $('profileDlg').close();
 };
 
@@ -314,8 +314,8 @@ $('uploadBtn').onclick = () => $('avatarInput').click();
 $('avatarInput').onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
-  if (!file.type.startsWith('image/') || file.size > 50 * 1024 * 1024) { $('profErr').textContent = 'Pick an image under 50 MB.'; e.target.value = ''; return; }
-  $('profErr').textContent = 'Uploading...';
+  if (!file.type.startsWith('image/') || file.size > 50 * 1024 * 1024) { $('profErr').textContent = tr('img50'); e.target.value = ''; return; }
+  $('profErr').textContent = tr('uploading');
   try {
     const oldUrl = me.avatar_url;
     const ext = file.name.split('.').pop() || 'png';
@@ -335,7 +335,7 @@ $('avatarInput').onchange = async e => {
     renderMe();
     drawProfilePreview();
     await loadRooms(); 
-    toast('Profile picture updated');
+    toast(tr('picOk'));
   } catch (err) {
     $('profErr').textContent = err.message || 'Upload failed';
   }
@@ -343,7 +343,7 @@ $('avatarInput').onchange = async e => {
 };
 
 $('removeBtn').onclick = async () => {
-  $('profErr').textContent = 'Removing...';
+  $('profErr').textContent = tr('removing');
   try {
     if (me.avatar_url) {
       const path = me.avatar_url.split('/avatars/')[1];
@@ -357,7 +357,7 @@ $('removeBtn').onclick = async () => {
     renderMe();
     drawProfilePreview();
     await loadRooms();
-    toast('Profile picture removed');
+    toast(tr('picGone'));
   } catch (err) {
     $('profErr').textContent = err.message;
   }
@@ -418,8 +418,8 @@ function renderList() {
   
   arr.forEach(r => {
     const t = roomTitle(r), n = unread[r.id] || 0;
-    const rawPrev = r.last ? (r.last.content ? stripMarkdown(r.last.content) : (r.last.audio_url ? '🎤 Voice note' : '')) : '';
-    const prev = r.last ? (r.is_group ? nameOf(r.id, r.last.sender_id, r.last.sender_username) + ': ' : '') + rawPrev : 'No messages yet';
+    const rawPrev = r.last ? (r.last.content ? stripMarkdown(r.last.content) : (r.last.audio_url ? tr('voice') : '')) : '';
+    const prev = r.last ? (r.is_group ? nameOf(r.id, r.last.sender_id, r.last.sender_username) + ': ' : '') + rawPrev : tr('noMsgs');
     
     const isGroup = r.is_group;
     const otherUser = other(r);
@@ -445,11 +445,11 @@ function renderReqs() {
   const box = $('reqs'); box.replaceChildren();
   requests.forEach(q => {
     if (q.to_id === me.id) {
-      box.append(h('div', { class: 'req' }, `@${q.from.username} wants to chat`,
+      box.append(h('div', { class: 'req' }, tr('wants', { u: q.from.username }),
         h('div', { class: 'row' },
-          h('button', { class: 'primary', onclick: () => accept(q.id) }, 'Accept'),
-          h('button', { class: 'ghost', onclick: () => decline(q.id) }, 'Decline'))));
-    } else box.append(h('div', { class: 'req' }, `Request sent to @${q.to.username}. Waiting for them to accept.`));
+          h('button', { class: 'primary', onclick: () => accept(q.id) }, tr('accept')),
+          h('button', { class: 'ghost', onclick: () => decline(q.id) }, tr('decline')))));
+    } else box.append(h('div', { class: 'req' }, tr('waits', { u: q.to.username })));
   });
   $('empty').hidden = Object.keys(rooms).length > 0 || requests.length > 0;
 }
@@ -464,16 +464,16 @@ async function decline(id) { await sb.from('requests').update({ status: 'decline
 $('search').onsubmit = async e => {
   e.preventDefault();
   const u = clean($('q').value); if (!u) return;
-  if (u === me.username) return toast('That is you. Pick someone else.');
+  if (u === me.username) return toast(tr('isYou'));
   const { data: p } = await sb.from('profiles').select('id,username').eq('username', u).maybeSingle();
-  if (!p) return toast(`User @${u} not found`);
+  if (!p) return toast(tr('noUser', { u }));
   const dm = Object.values(rooms).find(r => !r.is_group && r.members.some(m => m.id === p.id));
   if (dm) { $('q').value = ''; return openRoom(dm.id); }
   const pend = requests.find(q => [q.from_id, q.to_id].includes(p.id));
-  if (pend) return toast(pend.to_id === me.id ? `@${u} already asked you. Accept above.` : `You already sent @${u} a request.`);
+  if (pend) return toast(pend.to_id === me.id ? tr('askedYou', { u }) : tr('alrSent', { u }));
   const { error } = await sb.from('requests').insert({ from_id: me.id, to_id: p.id });
   if (error) return toast(error.message);
-  $('q').value = ''; toast(`Request sent to @${u}`); loadRequests();
+  $('q').value = ''; toast(tr('reqOk', { u })); loadRequests();
 };
 
 /* ---------- Notifications ---------- */
@@ -509,7 +509,7 @@ function maybeNotify(m) {
   const r = rooms[m.room_id];
   const who = nameOf(m.room_id, m.sender_id, m.sender_username);
   const title = r && r.is_group ? `${who} · ${r.name}` : `@${who}`;
-  notify(title, m.content || 'New voice note', m.room_id, 'room-' + m.room_id);
+  notify(title, m.content || tr('newVoice'), m.room_id, 'room-' + m.room_id);
 }
 
 function sameKey(sub) {
@@ -531,23 +531,23 @@ async function ensurePush() {
 }
 
 $('bell').onclick = async () => {
-  if (!canNotify) return toast(/iPhone|iPad|iPod/.test(navigator.userAgent) ? 'iPhone: tap Share, then Add to Home Screen.' : 'This browser does not support notifications.');
-  if (Notification.permission === 'denied') return toast('Notifications are blocked.');
+  if (!canNotify) return toast(/iPhone|iPad|iPod/.test(navigator.userAgent) ? tr('iphNotif') : tr('noNotif'));
+  if (Notification.permission === 'denied') return toast(tr('blocked'));
   if (Notification.permission === 'default') {
     const p = await Notification.requestPermission();
     refreshBell();
-    if (p !== 'granted') return toast('Notifications not enabled.');
+    if (p !== 'granted') return toast(tr('notOff'));
   }
-  try { await ensurePush(); } catch (err) { return toast('Could not enable push.'); }
-  notify('WhatChat', 'Push notifications are on! 🎉', null, 'test');
-  toast('Push notifications enabled');
+  try { await ensurePush(); } catch (err) { return toast(tr('pushBad')); }
+  notify('WhatChat', tr('pushNote'), null, 'test');
+  toast(tr('pushOk'));
 };
 
 /* ---------- Slideout Profile ---------- */
 function openUserProfile(user) {
   if (!user) return;
   $('slideoutName').textContent = '@' + user.username;
-  $('slideoutBio').textContent = user.bio || 'No bio yet.';
+  $('slideoutBio').textContent = user.bio || tr('noBio');
   $('slideoutAva').replaceChildren(avatarHtml(user.username, user.avatar_url, 100));
   
   const now = new Date();
@@ -555,11 +555,11 @@ function openUserProfile(user) {
   if (user.timezone) opts.timeZone = user.timezone;
   
   try {
-    const timeStr = now.toLocaleTimeString([], opts);
-    const tzStr = user.timezone ? user.timezone.split('/').pop().replace('_', ' ') : 'Local time';
+    const timeStr = now.toLocaleTimeString(wcLocale(), opts);
+    const tzStr = user.timezone ? user.timezone.split('/').pop().replace('_', ' ') : tr('localT');
     $('slideoutTime').textContent = `${timeStr} (${tzStr})`;
   } catch (e) {
-    $('slideoutTime').textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    $('slideoutTime').textContent = now.toLocaleTimeString(wcLocale(), { hour: '2-digit', minute: '2-digit' });
   }
 
   $('userSlideout').classList.add('open');
@@ -591,7 +591,7 @@ async function openRoom(id, jumpId) {
   typingChannel = sb.channel('typing-' + id)
     .on('broadcast', { event: 'typing' }, payload => {
       if (payload.payload.user_id === me.id) return;
-      $('typing').replaceChildren(`@${String(payload.payload.username || '').slice(0, 20)} is typing`, h('span', {}, '.'), h('span', {}, '.'), h('span', {}, '.'));
+      $('typing').replaceChildren(tr('typing', { u: String(payload.payload.username || '').slice(0, 20) }), h('span', {}, '.'), h('span', {}, '.'), h('span', {}, '.'));
       $('typing').hidden = false;
       clearTimeout(typingTimer);
       typingTimer = setTimeout(() => { $('typing').hidden = true; }, 3000);
@@ -599,17 +599,17 @@ async function openRoom(id, jumpId) {
 
   const r = rooms[id];
   $('title').textContent = roomTitle(r);
-  $('sub').textContent = r.is_group ? `${r.members.length} members: ` + r.members.map(m => '@' + m.username).join(', ') : 'Private 1-on-1 chat';
+  $('sub').textContent = r.is_group ? tr('members', { n: r.members.length }) + r.members.map(m => '@' + m.username).join(', ') : tr('p11');
   
   if (!r.is_group) {
     const otherUser = other(r);
     $('chatAva').replaceChildren(avatarHtml(otherUser?.username, otherUser?.avatar_url, 32));
     $('chatHeaderProfile').onclick = () => openUserProfile(otherUser);
-    $('box').placeholder = `Message @${otherUser?.username || 'user'}`;
+    $('box').placeholder = tr('msgTo', { u: otherUser?.username || 'user' });
   } else {
     $('chatAva').replaceChildren(); 
     $('chatHeaderProfile').onclick = null;
-    $('box').placeholder = `Message ${r.name}`;
+    $('box').placeholder = tr('msgGrp', { n: r.name });
   }
 
   $('placeholder').hidden = true; $('chat').hidden = false; $('app').classList.add('chat-open');
@@ -658,7 +658,7 @@ function renderMsgs() {
 function addMsg(m, day) {
   const box = $('msgs'), group = rooms[m.room_id]?.is_group, mine = m.sender_id === me.id;
   const k = dayKey(m.created_at);
-  if (k !== day) box.append(h('div', { class: 'day' }, new Date(m.created_at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })));
+  if (k !== day) box.append(h('div', { class: 'day' }, new Date(m.created_at).toLocaleDateString(wcLocale(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })));
   
   const contentHtml = m.content ? parseMarkdown(m.content) : '';
   
@@ -667,10 +667,10 @@ function addMsg(m, day) {
     m.audio_url ? h('audio', { src: m.audio_url, controls: true, style: 'max-width:100%; height:36px; margin-top:4px;' }) : null,
     m.content ? h('div', { class: 'txt', html: contentHtml }) : null,
     h('div', { class: 'meta' }, 
-      m.edited_at ? h('span', { class: 'edited' }, '(edited)') : null,
+      m.edited_at ? h('span', { class: 'edited' }, tr('edited')) : null,
       fmt(m.created_at), mine ? tickEl(m) : null, 
-      h('button', { class: 'rx star' + (starSet.has(m.id) ? ' on' : ''), 'aria-label': 'Star message', title: 'Star (only you can see your stars)', onclick: e => { e.stopPropagation(); toggleStar(m, e.currentTarget); } }, starSet.has(m.id) ? '⭐' : '☆'),
-      h('button', { class: 'rx', 'aria-label': 'React', onclick: (e) => { e.stopPropagation(); togglePicker(m, el, e.currentTarget); } }, '☺')
+      h('button', { class: 'rx star' + (starSet.has(m.id) ? ' on' : ''), 'aria-label': tr('starAria'), title: tr('starTip'), onclick: e => { e.stopPropagation(); toggleStar(m, e.currentTarget); } }, starSet.has(m.id) ? '⭐' : '☆'),
+      h('button', { class: 'rx', 'aria-label': tr('reactAria'), onclick: (e) => { e.stopPropagation(); togglePicker(m, el, e.currentTarget); } }, '☺')
     ),
     h('div', { class: 'chips' })
   );
@@ -775,7 +775,7 @@ $('cancelEdit').onclick = cancelEdit;
 $('menuDelete').onclick = async () => {
   if (!selectedMsg) return;
   $('msgMenu').hidden = true;
-  if (!confirm('Delete this message?')) return;
+  if (!confirm(tr('delQ'))) return;
   
   const id = selectedMsg.id;
   msgs = msgs.filter(x => x.id !== id);
@@ -822,7 +822,7 @@ $('emojiBtn').onclick = (e) => {
 /* ---------- Audio Recording ---------- */
 $('recordBtn').onclick = async () => {
   if (me.is_guest) {
-    toast('Claim your username first to send voice notes!');
+    toast(tr('claimVoice'));
     return $('claimDlg').showModal();
   }
 
@@ -847,10 +847,10 @@ $('recordBtn').onclick = async () => {
       const blob = new Blob(audioChunks, { type: 'audio/webm' });
       if (blob.size < 100) return; // lower threshold to 100 bytes
       
-      toast('Uploading voice note...');
+      toast(tr('upVoice'));
       const path = `${me.id}/${Date.now()}.webm`;
       const { error: upErr } = await sb.storage.from('voice-notes').upload(path, blob);
-      if (upErr) return toast('Upload failed');
+      if (upErr) return toast(tr('upFail'));
       
       const { data: { publicUrl } } = sb.storage.from('voice-notes').getPublicUrl(path);
       
@@ -868,7 +868,7 @@ $('recordBtn').onclick = async () => {
     $('recordBtn').textContent = '⏹️';
     $('recordBtn').style.color = 'var(--danger)';
   } catch (err) {
-    toast('Microphone access denied.');
+    toast(tr('mic'));
   }
 };
 
@@ -915,7 +915,7 @@ $('composer').onsubmit = async e => {
       if (txt) txt.innerHTML = parseMarkdown(text);
       const meta = el.querySelector('.meta');
       if (meta && !meta.querySelector('.edited')) {
-        meta.insertBefore(h('span', { class: 'edited' }, '(edited)'), meta.firstChild);
+        meta.insertBefore(h('span', { class: 'edited' }, tr('edited')), meta.firstChild);
       }
     }
     cancelEdit();
@@ -927,7 +927,7 @@ $('composer').onsubmit = async e => {
   if (error) { 
     box.value = text; sync(); 
     if (error.message.includes('Guest message limit')) {
-      toast('Guest limit reached. Claim your username!');
+      toast(tr('guestLim'));
       $('claimDlg').showModal();
     } else {
       toast('Not sent: ' + error.message); 
@@ -977,7 +977,7 @@ function subscribe() {
           if (txt) txt.innerHTML = parseMarkdown(m.content);
           const meta = el.querySelector('.meta');
           if (meta && !meta.querySelector('.edited')) {
-            meta.insertBefore(h('span', { class: 'edited' }, '(edited)'), meta.firstChild);
+            meta.insertBefore(h('span', { class: 'edited' }, tr('edited')), meta.firstChild);
           }
         }
       }
@@ -1041,17 +1041,17 @@ $('gCancel').onclick = () => dlg.close();
 async function addMember() {
   const u = clean($('gUser').value), err = $('gErr'); err.textContent = '';
   if (!u) return;
-  if (u === me.username) { err.textContent = 'You are added automatically.'; return; }
+  if (u === me.username) { err.textContent = tr('autoAdded'); return; }
   if (gMembers.includes(u)) { $('gUser').value = ''; return; }
   const { data } = await sb.from('profiles').select('username').eq('username', u).maybeSingle();
-  if (!data) { err.textContent = `User @${u} not found`; return; }
+  if (!data) { err.textContent = tr('noUser', { u }); return; }
   gMembers.push(u); $('gUser').value = ''; drawChips();
 }
 $('gAdd').onclick = addMember;
 $('gUser').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addMember(); } });
 $('groupForm').onsubmit = async e => {
   e.preventDefault();
-  if (!gMembers.length) { $('gErr').textContent = 'Add at least one member.'; return; }
+  if (!gMembers.length) { $('gErr').textContent = tr('addOne'); return; }
   const { data, error } = await sb.rpc('create_group', { gname: $('gName').value, usernames: gMembers });
   if (error) { $('gErr').textContent = error.message; return; }
   dlg.close(); await loadRooms(); openRoom(data);
@@ -1073,7 +1073,7 @@ function tickState(m) {
   return 'sent';
 }
 const TICK_TEXT = { sent: '✓', delivered: '✓✓', seen: '✓✓' };
-const TICK_TIP = { sent: 'Sent (saved on the server)', delivered: 'Delivered', seen: 'Seen' };
+const TICK_TIP = { get sent() { return tr('tSent'); }, get delivered() { return tr('tDel'); }, get seen() { return tr('tSeen'); } };
 function paintTick(el, m) { const s = tickState(m); el.className = 'tick ' + s; el.textContent = TICK_TEXT[s]; el.title = TICK_TIP[s]; }
 function tickEl(m) { const el = h('span', {}); paintTick(el, m); return el; }
 function updateTicks() {
@@ -1097,13 +1097,13 @@ function fmtLeft(ms) {
 function addLock(l, day) {
   const box = $('msgs'), mine = l.sender_id === me.id, group = rooms[l.room_id]?.is_group;
   const k = dayKey(l.created_at);
-  if (k !== day) box.append(h('div', { class: 'day' }, new Date(l.created_at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })));
+  if (k !== day) box.append(h('div', { class: 'day' }, new Date(l.created_at).toLocaleDateString(wcLocale(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })));
   box.append(h('div', { class: 'msg lockmsg ' + (mine ? 'mine' : 'theirs'), 'data-lock': l.id },
     group && !mine ? h('div', { class: 'who' }, '@' + nameOf(l.room_id, l.sender_id, l.sender_username)) : null,
     h('div', { class: 'lockhead' }, '🔒 WHATCHAT HOLDINGS'),
     h('div', { class: 'locktitle' }, l.title),
     l.bio ? h('div', { class: 'lockbio' }, l.bio) : null,
-    h('div', { class: 'lockwhen' }, 'Opens ' + fmt(l.unlock_at) + (mine ? ' · only you can read it until then' : '')),
+    h('div', { class: 'lockwhen' }, tr('opens', { d: fmt(l.unlock_at) }) + (mine ? tr('onlyYou') : '')),
     h('div', { class: 'lockbody', hidden: true }),
     h('div', { class: 'lockclock' }),
     h('div', { class: 'meta' }, fmt(l.created_at))
@@ -1133,10 +1133,10 @@ function tickLocks() {
   cards.forEach(el => {
     const l = locks.find(x => x.id === el.dataset.lock); if (!l) return;
     const left = new Date(l.unlock_at).getTime() - now, open = left <= 0, mine = l.sender_id === me.id;
-    el.querySelector('.lockclock').textContent = open ? '🔓 Unlocked' : '⏳ ' + fmtLeft(left);
+    el.querySelector('.lockclock').textContent = open ? tr('unlockedL') : '⏳ ' + fmtLeft(left);
     el.classList.toggle('open', open);
     if (l._wasOpen !== open) {
-      if (l._wasOpen === false && open) toast('🔓 "' + l.title + '" is unlocked!');
+      if (l._wasOpen === false && open) toast(tr('unlockedT', { t: l.title }));
       l._wasOpen = open; renderLockBody(l);
     }
     // Ask the server for the text once it is allowed (retry if our clock is a little ahead of the server's)
@@ -1166,7 +1166,7 @@ function onLockInsert(l) {
 
 $('lockBtn').onclick = () => {
   if (!active) return;
-  if (me.is_guest) { toast('Claim your username first to send locked messages!'); return $('claimDlg').showModal(); }
+  if (me.is_guest) { toast(tr('claimLock')); return $('claimDlg').showModal(); }
   $('lkTitle').value = ''; $('lkBio').value = ''; $('lkMsg').value = ''; $('lkErr').textContent = '';
   const t = new Date(Date.now() + 3600e3); t.setSeconds(0, 0);
   $('lkTime').value = toLocalInput(t);
@@ -1178,8 +1178,8 @@ $('lockForm').onsubmit = async e => {
   e.preventDefault();
   const room = active, err = $('lkErr'); err.textContent = '';
   const title = $('lkTitle').value.trim(), bio = $('lkBio').value.trim(), content = $('lkMsg').value.trim(), when = new Date($('lkTime').value);
-  if (!title || !content) return err.textContent = 'Write a title and a message.';
-  if (isNaN(when) || when.getTime() < Date.now() + 30000) return err.textContent = 'Pick a time in the future.';
+  if (!title || !content) return err.textContent = tr('needTM');
+  if (isNaN(when) || when.getTime() < Date.now() + 30000) return err.textContent = tr('future');
   const go = $('lkSend'); go.disabled = true;
   const { data, error } = await sb.rpc('send_locked_message', { p_room: room, p_title: title, p_bio: bio, p_content: content, p_unlock_at: when.toISOString() });
   go.disabled = false;
@@ -1228,7 +1228,7 @@ function renderUpdates() {
   if (!updatesList.length) box.append(h('div', { class: 'empty' }, 'No news yet. We will say hello here when something new arrives.'));
   updatesList.forEach(u => {
     const k = dayKey(u.created_at);
-    if (k !== day) { day = k; box.append(h('div', { class: 'day' }, new Date(u.created_at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }))); }
+    if (k !== day) { day = k; box.append(h('div', { class: 'day' }, new Date(u.created_at).toLocaleDateString(wcLocale(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }))); }
     box.append(h('div', { class: 'msg theirs updmsg' },
       h('div', { class: 'who' }, UPD_NAME + ' ✓'),
       h('div', { class: 'txt', html: parseMarkdown(u.body) }),
@@ -1252,14 +1252,14 @@ function openUpdates() {
 /* ---------- Jump to a message ---------- */
 function jumpTo(mid) {
   const el = document.querySelector(`[data-id="${mid}"]`);
-  if (!el) return toast('That message is no longer in this chat.');
+  if (!el) return toast(tr('msgGone'));
   el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2400);
 }
 function goToMessage(roomId, mid) {
   if ($('searchDlg').open) $('searchDlg').close();
   if ($('starDlg').open) $('starDlg').close();
-  if (!rooms[roomId]) return toast('You are no longer in that chat.');
+  if (!rooms[roomId]) return toast(tr('leftChat'));
   if (active === roomId && !updatesOpen) jumpTo(mid); else openRoom(roomId, mid);
 }
 
@@ -1275,8 +1275,8 @@ function hl(t, q) {
 function openSearch(roomId) {
   const people = new Map();
   roomsSorted().forEach(r => r.members.forEach(m => { if (m.id !== me.id) people.set(m.id, m.username); }));
-  $('sqRoom').replaceChildren(h('option', { value: '' }, 'All chats'), ...roomsSorted().map(r => h('option', { value: r.id }, roomTitle(r))));
-  $('sqFrom').replaceChildren(h('option', { value: '' }, 'Anyone'), h('option', { value: me.id }, 'Me'),
+  $('sqRoom').replaceChildren(h('option', { value: '' }, tr('allChats')), ...roomsSorted().map(r => h('option', { value: r.id }, roomTitle(r))));
+  $('sqFrom').replaceChildren(h('option', { value: '' }, tr('anyone')), h('option', { value: me.id }, tr('me')),
     ...[...people].sort((a, b) => a[1].localeCompare(b[1])).map(([id, u]) => h('option', { value: id }, '@' + u)));
   $('sqRoom').value = roomId || '';
   $('sqErr').textContent = ''; $('sqRes').replaceChildren(); $('sqMore').hidden = true; $('sqCount').textContent = '';
@@ -1285,10 +1285,10 @@ function openSearch(roomId) {
 async function runSearch(more) {
   const text = $('sqText').value.trim(), room = $('sqRoom').value, from = $('sqFrom').value, since = $('sqSince').value, until = $('sqUntil').value;
   const err = $('sqErr'); err.textContent = '';
-  if (!text && !from && !since && !until) return err.textContent = 'Type a word, or pick a person or a date.';
-  if (since && until && since > until) return err.textContent = '"Since" must be before "Until".';
+  if (!text && !from && !since && !until) return err.textContent = tr('needQ');
+  if (since && until && since > until) return err.textContent = tr('sinceBad');
   const ids = room ? [room] : Object.keys(rooms);
-  if (!ids.length) return err.textContent = 'You have no chats to search yet.';
+  if (!ids.length) return err.textContent = tr('noChatsS');
   if (!more) { sqOffset = 0; $('sqRes').replaceChildren(); }
   const tok = ++sqToken;
   let q = sb.from('messages').select('id,room_id,sender_id,sender_username,content,audio_url,created_at').in('room_id', ids);
@@ -1304,11 +1304,11 @@ async function runSearch(more) {
     const r = rooms[m.room_id];
     res.append(h('button', { type: 'button', class: 'sres', onclick: () => goToMessage(m.room_id, m.id) },
       h('div', { class: 'sres-top' }, (r ? roomTitle(r) : 'Chat') + ' · @' + nameOf(m.room_id, m.sender_id, m.sender_username) + ' · ' + fmt(m.created_at)),
-      h('div', { class: 'sres-txt' }, m.content ? hl(m.content, text) : '🎤 Voice note')));
+      h('div', { class: 'sres-txt' }, m.content ? hl(m.content, text) : tr('voice'))));
   });
   sqOffset += (data || []).length;
   $('sqMore').hidden = !data || data.length < 50;
-  $('sqCount').textContent = sqOffset ? sqOffset + ' found' + (data.length === 50 ? ' so far' : '') : 'No messages found.';
+  $('sqCount').textContent = sqOffset ? tr(data.length === 50 ? 'soFar' : 'found', { n: sqOffset }) : tr('none');
 }
 $('openSearch').onclick = () => openSearch('');
 $('chatSearch').onclick = () => openSearch(active);
@@ -1330,10 +1330,10 @@ async function toggleStar(m, btn) {
     if (on) starSet.delete(m.id); else starSet.add(m.id);
     paintStar(btn, !on); toast('Could not change the star: ' + error.message); return;
   }
-  if (on) toast('⭐ Starred. Only you can see it.');
+  if (on) toast(tr('starOk'));
 }
 async function loadStarred() {
-  $('stList').replaceChildren(h('p', { class: 'empty' }, 'Loading…'));
+  $('stList').replaceChildren(h('p', { class: 'empty' }, tr('loading')));
   const rows = [];
   for (let f = 0; ; f += 500) {
     const { data, error } = await sb.from('starred_messages')
@@ -1350,16 +1350,16 @@ function drawStarred() {
   const txt = $('stFilter').value.trim().toLowerCase(), room = $('stRoom').value, list = $('stList');
   const rows = starRows.filter(r => (!room || r.room_id === room) && (!txt || (r.messages.content || '').toLowerCase().includes(txt)));
   list.replaceChildren();
-  $('stCount').textContent = starRows.length ? rows.length + ' of ' + starRows.length + ' starred' : '';
-  if (!rows.length) { list.append(h('p', { class: 'empty' }, starRows.length ? 'Nothing matches.' : 'No starred messages yet. Tap the ☆ under any message to save it here.')); return; }
+  $('stCount').textContent = starRows.length ? tr('starsN', { a: rows.length, b: starRows.length }) : '';
+  if (!rows.length) { list.append(h('p', { class: 'empty' }, starRows.length ? tr('nomatch') : tr('noStars'))); return; }
   rows.forEach(r => {
     const m = r.messages, rm = rooms[r.room_id];
     list.append(h('div', { class: 'sres' },
       h('div', { class: 'sres-top' }, (rm ? roomTitle(rm) : 'Chat') + ' · @' + nameOf(r.room_id, m.sender_id, m.sender_username) + ' · ' + fmt(m.created_at)),
-      h('div', { class: 'sres-txt' }, m.content ? stripMarkdown(m.content) : '🎤 Voice note'),
+      h('div', { class: 'sres-txt' }, m.content ? stripMarkdown(m.content) : tr('voice')),
       h('div', { class: 'row end', style: 'margin-top:.4rem' },
-        h('button', { type: 'button', class: 'ghost', onclick: () => unstar(r) }, 'Remove ⭐'),
-        h('button', { type: 'button', class: 'primary', onclick: () => goToMessage(r.room_id, m.id) }, 'Go to message'))));
+        h('button', { type: 'button', class: 'ghost', onclick: () => unstar(r) }, tr('rmStar')),
+        h('button', { type: 'button', class: 'primary', onclick: () => goToMessage(r.room_id, m.id) }, tr('goMsg')))));
   });
 }
 async function unstar(row) {
@@ -1371,7 +1371,7 @@ async function unstar(row) {
 }
 $('openStarred').onclick = async () => {
   $('stFilter').value = '';
-  $('stRoom').replaceChildren(h('option', { value: '' }, 'All chats'), ...roomsSorted().map(r => h('option', { value: r.id }, roomTitle(r))));
+  $('stRoom').replaceChildren(h('option', { value: '' }, tr('allChats')), ...roomsSorted().map(r => h('option', { value: r.id }, roomTitle(r))));
   $('starDlg').showModal(); await loadStarred();
 };
 $('stClose').onclick = () => $('starDlg').close();
@@ -1387,7 +1387,7 @@ function setAiMode(on) {
   aiOpen = on;
   $('lockBtn').hidden = on; $('recordBtn').hidden = on; $('aiClear').hidden = !on;
   if (on) $('chatSearch').hidden = true;
-  box.placeholder = on ? 'Ask WhatChat AI anything' : 'Write message';
+  box.placeholder = on ? 'Ask WhatChat AI anything' : tr('wMsg');
 }
 
 function aiItem() {
@@ -1414,7 +1414,7 @@ function renderAi(mode) {
   let day = '';
   aiMsgs.forEach(m => {
     const k = dayKey(m.created_at);
-    if (k !== day) { day = k; list.append(h('div', { class: 'day' }, new Date(m.created_at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }))); }
+    if (k !== day) { day = k; list.append(h('div', { class: 'day' }, new Date(m.created_at).toLocaleDateString(wcLocale(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }))); }
     list.append(aiBubble(m));
   });
   if (!aiMsgs.length) list.append(h('div', { class: 'empty' }, 'Say hello to start. I will remember what we talk about. 👋'));
@@ -1493,7 +1493,31 @@ $('aiClear').onclick = async () => {
   toast('Done. WhatChat AI has forgotten your chats.');
 };
 
+/* ---------- Language ---------- */
+// Words in people's messages, WhatChat Updates and WhatChat AI are left exactly as written (English).
+window.wcAfterApply = () => { $('authGo').textContent = signup ? tr('mkAcct') : tr('logIn'); };
+function openLang() {
+  const cur = wcLang();
+  $('langList').replaceChildren(...WC_LANGS.map(l => h('button', {
+    type: 'button', class: 'langopt' + (l.code === cur ? ' on' : ''), lang: l.code, onclick: () => chooseLang(l.code)
+  }, l.name + (l.code === cur ? ' ✓' : ''))));
+  $('langDlg').showModal();
+}
+function chooseLang(code) {
+  wcSetLang(code);
+  $('langDlg').close();
+  if (!me) return; // login screen: the page is already updated
+  renderList(); renderReqs();
+  if (updatesOpen) renderUpdates();
+  else if (aiOpen) { renderAi(); setAiMode(true); }
+  else if (active) openRoom(active);
+}
+$('langBtn').onclick = openLang;
+$('langBtnAuth').onclick = openLang;
+$('langClose').onclick = () => $('langDlg').close();
+
 /* ---------- Start ---------- */
+wcApply();
 (async () => {
   if ('serviceWorker' in navigator) {
     const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
