@@ -1581,7 +1581,8 @@ async function sendMedia(file, kind) {
   } catch (e) {
     console.error(e);
     if (path) sb.storage.from('chat-media').remove([path]).catch(() => {});
-    toast(e && e.message && e.message.includes('Guest message limit') ? tr('guestLim') : tr('mediaFail'));
+    const why = String((e && (e.message || e.error)) || '').slice(0, 90); // the real reason, so a missing setup step is easy to spot
+    toast(why.includes('Guest message limit') ? tr('guestLim') : tr('mediaFail') + (why ? ' (' + why + ')' : ''));
   } finally { mediaBusy = false; $('picBtn').disabled = $('vidBtn').disabled = false; }
 }
 $('picBtn').onclick = () => { if (active) $('picInput').click(); };
