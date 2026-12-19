@@ -80,7 +80,8 @@ T.en = {
   rmStar: "Remove ⭐", goMsg: "Go to message", loading: "Loading…", newVoice: "New voice note",
   tSent: "Sent (saved on the server)", tDel: "Delivered", tSeen: "Seen",
   starTip: "Star (only you can see your stars)", starAria: "Star message", reactAria: "React",
-  autoAdded: "You are added automatically.", addOne: "Add at least one member."
+  autoAdded: "You are added automatically.", addOne: "Add at least one member.",
+  sendPic: "Send Pic", sendVid: "Send Video", photo: "Photo", video: "Video", upMedia: "Sending…", mediaFail: "Could not send the file. Please try again.", vidBig: "Videos must be under 25 MB.", badFile: "That file type is not supported.", claimMedia: "Claim your username first to send pictures and videos!"
 };
 
 T.sw = {
@@ -138,7 +139,8 @@ T.sw = {
   rmStar: "Ondoa ⭐", goMsg: "Nenda kwenye ujumbe", loading: "Inapakia…", newVoice: "Ujumbe mpya wa sauti",
   tSent: "Imetumwa (imehifadhiwa kwenye seva)", tDel: "Imefika", tSeen: "Imeonwa",
   starTip: "Nyota (ni wewe pekee unayeona nyota zako)", starAria: "Weka nyota kwenye ujumbe", reactAria: "Jibu kwa emoji",
-  autoAdded: "Unaongezwa kiotomatiki.", addOne: "Ongeza angalau mwanachama mmoja."
+  autoAdded: "Unaongezwa kiotomatiki.", addOne: "Ongeza angalau mwanachama mmoja.",
+  sendPic: "Tuma Picha", sendVid: "Tuma Video", photo: "Picha", video: "Video", upMedia: "Inatuma…", mediaFail: "Imeshindwa kutuma faili. Tafadhali jaribu tena.", vidBig: "Video lazima iwe chini ya MB 25.", badFile: "Aina hiyo ya faili haitumiki.", claimMedia: "Dai jina lako la mtumiaji kwanza ili kutuma picha na video!"
 };
 
 T.zh = {
@@ -196,7 +198,8 @@ T.zh = {
   rmStar: "取消 ⭐", goMsg: "转到消息", loading: "加载中……", newVoice: "新的语音消息",
   tSent: "已发送（已保存到服务器）", tDel: "已送达", tSeen: "已读",
   starTip: "星标（只有你能看到你的星标）", starAria: "给消息加星标", reactAria: "回应",
-  autoAdded: "你会被自动加入。", addOne: "请至少添加一位成员。"
+  autoAdded: "你会被自动加入。", addOne: "请至少添加一位成员。",
+  sendPic: "发送图片", sendVid: "发送视频", photo: "图片", video: "视频", upMedia: "正在发送……", mediaFail: "无法发送文件，请重试。", vidBig: "视频必须小于 25 MB。", badFile: "不支持该文件类型。", claimMedia: "请先认领用户名才能发送图片和视频！"
 };
 
 T.es = {
@@ -254,7 +257,8 @@ T.es = {
   rmStar: "Quitar ⭐", goMsg: "Ir al mensaje", loading: "Cargando…", newVoice: "Nueva nota de voz",
   tSent: "Enviado (guardado en el servidor)", tDel: "Entregado", tSeen: "Visto",
   starTip: "Destacar (solo tú ves tus estrellas)", starAria: "Destacar mensaje", reactAria: "Reaccionar",
-  autoAdded: "Se te añade automáticamente.", addOne: "Añade al menos un miembro."
+  autoAdded: "Se te añade automáticamente.", addOne: "Añade al menos un miembro.",
+  sendPic: "Enviar foto", sendVid: "Enviar vídeo", photo: "Foto", video: "Vídeo", upMedia: "Enviando…", mediaFail: "No se pudo enviar el archivo. Inténtalo de nuevo.", vidBig: "Los vídeos deben pesar menos de 25 MB.", badFile: "Ese tipo de archivo no es compatible.", claimMedia: "¡Reclama primero tu nombre de usuario para enviar fotos y vídeos!"
 };
 
 T.fr = {
@@ -312,7 +316,8 @@ T.fr = {
   rmStar: "Retirer ⭐", goMsg: "Aller au message", loading: "Chargement…", newVoice: "Nouveau message vocal",
   tSent: "Envoyé (enregistré sur le serveur)", tDel: "Distribué", tSeen: "Vu",
   starTip: "Favori (vous seul voyez vos étoiles)", starAria: "Mettre le message en favori", reactAria: "Réagir",
-  autoAdded: "Vous êtes ajouté automatiquement.", addOne: "Ajoutez au moins un membre."
+  autoAdded: "Vous êtes ajouté automatiquement.", addOne: "Ajoutez au moins un membre.",
+  sendPic: "Envoyer une photo", sendVid: "Envoyer une vidéo", photo: "Photo", video: "Vidéo", upMedia: "Envoi…", mediaFail: "Impossible d'envoyer le fichier. Veuillez réessayer.", vidBig: "Les vidéos doivent faire moins de 25 Mo.", badFile: "Ce type de fichier n'est pas pris en charge.", claimMedia: "Réservez d'abord votre nom d'utilisateur pour envoyer des photos et des vidéos !"
 };
 
 T.ar = {
@@ -370,7 +375,8 @@ T.ar = {
   rmStar: "إزالة ⭐", goMsg: "الانتقال إلى الرسالة", loading: "جارٍ التحميل…", newVoice: "رسالة صوتية جديدة",
   tSent: "تم الإرسال (محفوظة على الخادم)", tDel: "تم التسليم", tSeen: "تمت المشاهدة",
   starTip: "تمييز (أنت وحدك ترى نجومك)", starAria: "تمييز الرسالة", reactAria: "تفاعل",
-  autoAdded: "تتم إضافتك تلقائيًا.", addOne: "أضف عضوًا واحدًا على الأقل."
+  autoAdded: "تتم إضافتك تلقائيًا.", addOne: "أضف عضوًا واحدًا على الأقل.",
+  sendPic: "إرسال صورة", sendVid: "إرسال فيديو", photo: "صورة", video: "فيديو", upMedia: "جارٍ الإرسال…", mediaFail: "تعذّر إرسال الملف. يرجى المحاولة مرة أخرى.", vidBig: "يجب أن يكون حجم الفيديو أقل من 25 ميغابايت.", badFile: "نوع الملف هذا غير مدعوم.", claimMedia: "احجز اسم المستخدم أولًا لإرسال الصور ومقاطع الفيديو!"
 };
 
 T.hi = {
@@ -428,7 +434,8 @@ T.hi = {
   rmStar: "⭐ हटाएँ", goMsg: "संदेश पर जाएँ", loading: "लोड हो रहा है…", newVoice: "नया वॉइस नोट",
   tSent: "भेजा गया (सर्वर पर सहेजा गया)", tDel: "पहुँच गया", tSeen: "देख लिया",
   starTip: "स्टार (आपके स्टार सिर्फ़ आपको दिखते हैं)", starAria: "संदेश पर स्टार लगाएँ", reactAria: "प्रतिक्रिया दें",
-  autoAdded: "आप अपने-आप जुड़ जाते हैं।", addOne: "कम से कम एक सदस्य जोड़ें।"
+  autoAdded: "आप अपने-आप जुड़ जाते हैं।", addOne: "कम से कम एक सदस्य जोड़ें।",
+  sendPic: "फ़ोटो भेजें", sendVid: "वीडियो भेजें", photo: "फ़ोटो", video: "वीडियो", upMedia: "भेजा जा रहा है…", mediaFail: "फ़ाइल भेजी नहीं जा सकी। कृपया फिर कोशिश करें।", vidBig: "वीडियो 25 MB से छोटे होने चाहिए।", badFile: "इस तरह की फ़ाइल समर्थित नहीं है।", claimMedia: "फ़ोटो और वीडियो भेजने के लिए पहले अपना यूज़रनेम लें!"
 };
 
 T.pt = {
@@ -486,7 +493,8 @@ T.pt = {
   rmStar: "Remover ⭐", goMsg: "Ir para a mensagem", loading: "Carregando…", newVoice: "Nova mensagem de voz",
   tSent: "Enviada (salva no servidor)", tDel: "Entregue", tSeen: "Vista",
   starTip: "Favoritar (só você vê suas estrelas)", starAria: "Favoritar mensagem", reactAria: "Reagir",
-  autoAdded: "Você é adicionado automaticamente.", addOne: "Adicione pelo menos um membro."
+  autoAdded: "Você é adicionado automaticamente.", addOne: "Adicione pelo menos um membro.",
+  sendPic: "Enviar foto", sendVid: "Enviar vídeo", photo: "Foto", video: "Vídeo", upMedia: "Enviando…", mediaFail: "Não foi possível enviar o arquivo. Tente novamente.", vidBig: "Os vídeos devem ter menos de 25 MB.", badFile: "Esse tipo de arquivo não é compatível.", claimMedia: "Reserve primeiro seu nome de usuário para enviar fotos e vídeos!"
 };
 
 T.ru = {
@@ -544,7 +552,8 @@ T.ru = {
   rmStar: "Убрать ⭐", goMsg: "Перейти к сообщению", loading: "Загрузка…", newVoice: "Новое голосовое сообщение",
   tSent: "Отправлено (сохранено на сервере)", tDel: "Доставлено", tSeen: "Прочитано",
   starTip: "В избранное (звёздочки видите только вы)", starAria: "Добавить сообщение в избранное", reactAria: "Отреагировать",
-  autoAdded: "Вы добавляетесь автоматически.", addOne: "Добавьте хотя бы одного участника."
+  autoAdded: "Вы добавляетесь автоматически.", addOne: "Добавьте хотя бы одного участника.",
+  sendPic: "Отправить фото", sendVid: "Отправить видео", photo: "Фото", video: "Видео", upMedia: "Отправка…", mediaFail: "Не удалось отправить файл. Попробуйте ещё раз.", vidBig: "Видео должно быть меньше 25 МБ.", badFile: "Этот тип файла не поддерживается.", claimMedia: "Сначала займите имя пользователя, чтобы отправлять фото и видео!"
 };
 
 T.id = {
@@ -602,7 +611,8 @@ T.id = {
   rmStar: "Hapus ⭐", goMsg: "Buka pesan", loading: "Memuat…", newVoice: "Pesan suara baru",
   tSent: "Terkirim (tersimpan di server)", tDel: "Diterima", tSeen: "Dilihat",
   starTip: "Beri bintang (hanya kamu yang melihat bintangmu)", starAria: "Beri bintang pada pesan", reactAria: "Beri reaksi",
-  autoAdded: "Kamu ditambahkan secara otomatis.", addOne: "Tambahkan minimal satu anggota."
+  autoAdded: "Kamu ditambahkan secara otomatis.", addOne: "Tambahkan minimal satu anggota.",
+  sendPic: "Kirim Foto", sendVid: "Kirim Video", photo: "Foto", video: "Video", upMedia: "Mengirim…", mediaFail: "Tidak dapat mengirim file. Silakan coba lagi.", vidBig: "Video harus di bawah 25 MB.", badFile: "Jenis file itu tidak didukung.", claimMedia: "Klaim nama penggunamu dulu untuk mengirim foto dan video!"
 };
 
 T.de = {
@@ -660,7 +670,8 @@ T.de = {
   rmStar: "⭐ entfernen", goMsg: "Zur Nachricht", loading: "Wird geladen…", newVoice: "Neue Sprachnachricht",
   tSent: "Gesendet (auf dem Server gespeichert)", tDel: "Zugestellt", tSeen: "Gelesen",
   starTip: "Markieren (nur du siehst deine Sterne)", starAria: "Nachricht markieren", reactAria: "Reagieren",
-  autoAdded: "Du wirst automatisch hinzugefügt.", addOne: "Füge mindestens ein Mitglied hinzu."
+  autoAdded: "Du wirst automatisch hinzugefügt.", addOne: "Füge mindestens ein Mitglied hinzu.",
+  sendPic: "Bild senden", sendVid: "Video senden", photo: "Foto", video: "Video", upMedia: "Wird gesendet…", mediaFail: "Die Datei konnte nicht gesendet werden. Bitte versuche es erneut.", vidBig: "Videos müssen kleiner als 25 MB sein.", badFile: "Dieser Dateityp wird nicht unterstützt.", claimMedia: "Sichere dir zuerst deinen Benutzernamen, um Bilder und Videos zu senden!"
 };
 
 T.ja = {
@@ -718,7 +729,8 @@ T.ja = {
   rmStar: "⭐ を外す", goMsg: "メッセージへ移動", loading: "読み込み中…", newVoice: "新しいボイスメッセージ",
   tSent: "送信済み（サーバーに保存）", tDel: "配信済み", tSeen: "既読",
   starTip: "スター（スターはあなただけに表示されます）", starAria: "メッセージにスターを付ける", reactAria: "リアクション",
-  autoAdded: "あなたは自動的に追加されます。", addOne: "メンバーを1人以上追加してください。"
+  autoAdded: "あなたは自動的に追加されます。", addOne: "メンバーを1人以上追加してください。",
+  sendPic: "写真を送る", sendVid: "動画を送る", photo: "写真", video: "動画", upMedia: "送信中…", mediaFail: "ファイルを送信できませんでした。もう一度お試しください。", vidBig: "動画は25 MB未満にしてください。", badFile: "このファイル形式には対応していません。", claimMedia: "写真や動画を送るには、先にユーザー名を取得してください！"
 };
 
 T.tr = {
@@ -776,7 +788,8 @@ T.tr = {
   rmStar: "⭐ Kaldır", goMsg: "Mesaja git", loading: "Yükleniyor…", newVoice: "Yeni sesli mesaj",
   tSent: "Gönderildi (sunucuya kaydedildi)", tDel: "Teslim edildi", tSeen: "Görüldü",
   starTip: "Yıldızla (yıldızlarını yalnızca sen görürsün)", starAria: "Mesajı yıldızla", reactAria: "Tepki ver",
-  autoAdded: "Otomatik olarak eklenirsin.", addOne: "En az bir üye ekle."
+  autoAdded: "Otomatik olarak eklenirsin.", addOne: "En az bir üye ekle.",
+  sendPic: "Fotoğraf Gönder", sendVid: "Video Gönder", photo: "Fotoğraf", video: "Video", upMedia: "Gönderiliyor…", mediaFail: "Dosya gönderilemedi. Lütfen tekrar dene.", vidBig: "Videolar 25 MB'den küçük olmalı.", badFile: "Bu dosya türü desteklenmiyor.", claimMedia: "Fotoğraf ve video göndermek için önce kullanıcı adını al!"
 };
 
 T.ko = {
@@ -834,7 +847,8 @@ T.ko = {
   rmStar: "⭐ 해제", goMsg: "메시지로 이동", loading: "불러오는 중…", newVoice: "새 음성 메시지",
   tSent: "보냄 (서버에 저장됨)", tDel: "전달됨", tSeen: "읽음",
   starTip: "별표 (별표는 나만 볼 수 있어요)", starAria: "메시지에 별표 달기", reactAria: "반응하기",
-  autoAdded: "자동으로 추가돼요.", addOne: "멤버를 한 명 이상 추가하세요."
+  autoAdded: "자동으로 추가돼요.", addOne: "멤버를 한 명 이상 추가하세요.",
+  sendPic: "사진 보내기", sendVid: "동영상 보내기", photo: "사진", video: "동영상", upMedia: "보내는 중…", mediaFail: "파일을 보내지 못했어요. 다시 시도해 주세요.", vidBig: "동영상은 25 MB 미만이어야 해요.", badFile: "지원하지 않는 파일 형식이에요.", claimMedia: "사진과 동영상을 보내려면 먼저 사용자 이름을 가져오세요!"
 };
 
 T.it = {
@@ -892,7 +906,8 @@ T.it = {
   rmStar: "Rimuovi ⭐", goMsg: "Vai al messaggio", loading: "Caricamento…", newVoice: "Nuovo messaggio vocale",
   tSent: "Inviato (salvato sul server)", tDel: "Consegnato", tSeen: "Visto",
   starTip: "Aggiungi ai preferiti (solo tu vedi le tue stelle)", starAria: "Aggiungi il messaggio ai preferiti", reactAria: "Reagisci",
-  autoAdded: "Vieni aggiunto automaticamente.", addOne: "Aggiungi almeno un membro."
+  autoAdded: "Vieni aggiunto automaticamente.", addOne: "Aggiungi almeno un membro.",
+  sendPic: "Invia foto", sendVid: "Invia video", photo: "Foto", video: "Video", upMedia: "Invio…", mediaFail: "Impossibile inviare il file. Riprova.", vidBig: "I video devono pesare meno di 25 MB.", badFile: "Questo tipo di file non è supportato.", claimMedia: "Riserva prima il tuo nome utente per inviare foto e video!"
 };
 
   // ---------- Engine ----------

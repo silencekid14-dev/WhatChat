@@ -278,3 +278,16 @@ html[dir="rtl"] .item,html[dir="rtl"] .sres,html[dir="rtl"] #msgMenu button{text
 html[dir="rtl"] #back{transform:scaleX(-1)}
 html[dir="rtl"] #userSlideout{left:0;right:auto;border-left:0;border-right:1px solid var(--line);transform:translateX(-100%)}
 html[dir="rtl"] #userSlideout.open{transform:translateX(0)}
+
+
+/* Pictures and videos */
+#toolbar{flex-wrap:wrap}
+.mediabtn{font-size:.82rem;white-space:nowrap}
+.media{margin-top:.25rem;border-radius:10px;overflow:hidden;background:var(--panel2);min-width:140px;min-height:90px;max-width:min(320px,100%);display:grid;place-items:center}
+.mimg,.mvid{display:block;max-width:100%;max-height:340px;border-radius:10px}
+.mimg{cursor:zoom-in;width:auto;height:auto}
+.mvid{width:100%;max-width:320px;background:#000}
+.media.broken{min-height:60px;color:var(--mute)}
+dialog.mediaview{width:min(96vw,900px);max-height:94dvh;padding:.7rem;overflow:auto}
+#mediaBox{display:grid;place-items:center}
+#mediaBox img,#mediaBox video{max-width:100%;max-height:78dvh;display:block;border-radius:8px}

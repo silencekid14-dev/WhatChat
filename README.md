@@ -30,6 +30,7 @@ WhatChat is a fast, lightweight messaging app that runs in any browser and insta
 - Exact date and time on every message
 - Emoji reactions, in 1-on-1 chats and groups
 - Voice notes
+- Pictures and videos (Send Pic / Send Video buttons): pictures are shrunk automatically, videos up to 25 MB, stored privately so only people in the chat can open them
 - Edit and delete your own messages
 - Text formatting: **bold**, _italic_, ~~strikethrough~~ and `code`
 - Typing indicator, online dot and unread counters
@@ -117,6 +118,7 @@ WhatChat uses third-party components, such as `@supabase/supabase-js` and `web-p
 
 | Version | What's new |
 |---|---|
+| **1.4.0** | Send pictures and videos |
 | **1.3.0** | 15 languages with a 🌐 language switcher |
 | **1.2.0** | WhatChat AI, an assistant with memory powered by Google Gemini |
 | **1.1.0** | Message ticks, time-locked messages, tidier emoji picker, smart search, starred messages, the WhatChat Updates chat |

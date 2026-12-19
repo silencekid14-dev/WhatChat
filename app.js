@@ -377,7 +377,7 @@ async function loadRooms() {
 
     const [{ data: all }, { data: last }] = await Promise.all([
       sb.from('room_members').select('room_id,user_id,last_read_at,last_delivered_at,profiles(username, avatar_url, bio, last_seen, timezone)').in('room_id', ids),
-      sb.from('messages').select('room_id,sender_id,content,sender_username,created_at,audio_url').in('room_id', ids).order('created_at', { ascending: false }).limit(400)
+      sb.from('messages').select('room_id,sender_id,content,sender_username,created_at,audio_url,media_type').in('room_id', ids).order('created_at', { ascending: false }).limit(400)
     ]);
     (all || []).forEach(m => next[m.room_id].members.push({ 
       id: m.user_id, 
@@ -418,7 +418,7 @@ function renderList() {
   
   arr.forEach(r => {
     const t = roomTitle(r), n = unread[r.id] || 0;
-    const rawPrev = r.last ? (r.last.content ? stripMarkdown(r.last.content) : (r.last.audio_url ? tr('voice') : '')) : '';
+    const rawPrev = r.last ? (r.last.content ? stripMarkdown(r.last.content) : ((r.last.audio_url || r.last.media_type) ? mediaLabel(r.last) : '')) : '';
     const prev = r.last ? (r.is_group ? nameOf(r.id, r.last.sender_id, r.last.sender_username) + ': ' : '') + rawPrev : tr('noMsgs');
     
     const isGroup = r.is_group;
@@ -509,7 +509,7 @@ function maybeNotify(m) {
   const r = rooms[m.room_id];
   const who = nameOf(m.room_id, m.sender_id, m.sender_username);
   const title = r && r.is_group ? `${who} · ${r.name}` : `@${who}`;
-  notify(title, m.content || tr('newVoice'), m.room_id, 'room-' + m.room_id);
+  notify(title, m.content || (m.media_type ? mediaLabel(m) : tr('newVoice')), m.room_id, 'room-' + m.room_id);
 }
 
 function sameKey(sub) {
@@ -633,6 +633,8 @@ async function openRoom(id, jumpId) {
   }
   if (active !== id) return;
   starSet = stars;
+  await prefetchMedia(msgs.filter(x => x.media_path).slice(-60));
+  if (active !== id) return;
   renderMsgs(); if (!jumpId) $('box').focus({ preventScroll: true });
   cancelEdit();
   if (jumpId) jumpTo(jumpId);
@@ -665,6 +667,7 @@ function addMsg(m, day) {
   const el = h('div', { class: 'msg ' + (mine ? 'mine' : 'theirs'), 'data-id': m.id },
     group && !mine ? h('div', { class: 'who' }, '@' + nameOf(m.room_id, m.sender_id, m.sender_username)) : null,
     m.audio_url ? h('audio', { src: m.audio_url, controls: true, style: 'max-width:100%; height:36px; margin-top:4px;' }) : null,
+    m.media_path ? mediaEl(m) : null,
     m.content ? h('div', { class: 'txt', html: contentHtml }) : null,
     h('div', { class: 'meta' }, 
       m.edited_at ? h('span', { class: 'edited' }, tr('edited')) : null,
@@ -730,6 +733,7 @@ async function refreshReacts(mid) {
 function showMsgMenu(e, m, mine) {
   if (!mine) return;
   selectedMsg = m;
+  $('menuEdit').hidden = !!m.media_path;
   const menu = $('msgMenu');
   menu.hidden = false;
   
@@ -781,6 +785,7 @@ $('menuDelete').onclick = async () => {
   msgs = msgs.filter(x => x.id !== id);
   document.querySelector(`[data-id="${id}"]`)?.remove();
   
+  if (selectedMsg.media_path) sb.storage.from('chat-media').remove([selectedMsg.media_path]).catch(console.error);
   if (selectedMsg.audio_url) {
     const path = selectedMsg.audio_url.split('/voice-notes/')[1];
     if (path) sb.storage.from('voice-notes').remove([path]).catch(console.error);
@@ -1291,7 +1296,7 @@ async function runSearch(more) {
   if (!ids.length) return err.textContent = tr('noChatsS');
   if (!more) { sqOffset = 0; $('sqRes').replaceChildren(); }
   const tok = ++sqToken;
-  let q = sb.from('messages').select('id,room_id,sender_id,sender_username,content,audio_url,created_at').in('room_id', ids);
+  let q = sb.from('messages').select('id,room_id,sender_id,sender_username,content,audio_url,media_type,created_at').in('room_id', ids);
   if (from) q = q.eq('sender_id', from);
   if (since) q = q.gte('created_at', new Date(since + 'T00:00:00').toISOString());
   if (until) q = q.lte('created_at', new Date(until + 'T23:59:59.999').toISOString());
@@ -1304,7 +1309,7 @@ async function runSearch(more) {
     const r = rooms[m.room_id];
     res.append(h('button', { type: 'button', class: 'sres', onclick: () => goToMessage(m.room_id, m.id) },
       h('div', { class: 'sres-top' }, (r ? roomTitle(r) : 'Chat') + ' · @' + nameOf(m.room_id, m.sender_id, m.sender_username) + ' · ' + fmt(m.created_at)),
-      h('div', { class: 'sres-txt' }, m.content ? hl(m.content, text) : tr('voice'))));
+      h('div', { class: 'sres-txt' }, m.content ? hl(m.content, text) : mediaLabel(m))));
   });
   sqOffset += (data || []).length;
   $('sqMore').hidden = !data || data.length < 50;
@@ -1337,7 +1342,7 @@ async function loadStarred() {
   const rows = [];
   for (let f = 0; ; f += 500) {
     const { data, error } = await sb.from('starred_messages')
-      .select('message_id,room_id,created_at,messages(id,content,audio_url,sender_id,sender_username,created_at)')
+      .select('message_id,room_id,created_at,messages(id,content,audio_url,media_type,sender_id,sender_username,created_at)')
       .eq('user_id', me.id).order('created_at', { ascending: false }).range(f, f + 499);
     if (error) { toast('Could not load stars: ' + error.message); break; }
     rows.push(...(data || []));
@@ -1356,7 +1361,7 @@ function drawStarred() {
     const m = r.messages, rm = rooms[r.room_id];
     list.append(h('div', { class: 'sres' },
       h('div', { class: 'sres-top' }, (rm ? roomTitle(rm) : 'Chat') + ' · @' + nameOf(r.room_id, m.sender_id, m.sender_username) + ' · ' + fmt(m.created_at)),
-      h('div', { class: 'sres-txt' }, m.content ? stripMarkdown(m.content) : tr('voice')),
+      h('div', { class: 'sres-txt' }, m.content ? stripMarkdown(m.content) : mediaLabel(m)),
       h('div', { class: 'row end', style: 'margin-top:.4rem' },
         h('button', { type: 'button', class: 'ghost', onclick: () => unstar(r) }, tr('rmStar')),
         h('button', { type: 'button', class: 'primary', onclick: () => goToMessage(r.room_id, m.id) }, tr('goMsg')))));
@@ -1385,7 +1390,7 @@ const AI_FUNCTION = 'smart-responder';
 
 function setAiMode(on) {
   aiOpen = on;
-  $('lockBtn').hidden = on; $('recordBtn').hidden = on; $('aiClear').hidden = !on;
+  $('lockBtn').hidden = on; $('recordBtn').hidden = on; $('picBtn').hidden = on; $('vidBtn').hidden = on; $('aiClear').hidden = !on;
   if (on) $('chatSearch').hidden = true;
   box.placeholder = on ? 'Ask WhatChat AI anything' : tr('wMsg');
 }
@@ -1492,6 +1497,97 @@ $('aiClear').onclick = async () => {
   aiMsgs = []; aiMore = false; renderAi();
   toast('Done. WhatChat AI has forgotten your chats.');
 };
+
+/* ---------- Pictures and videos ---------- */
+// Files live in the private "chat-media" bucket, in a folder named after the chat. Only people in that chat can open them.
+const MEDIA_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
+const MEDIA_MAX = 25 * 1024 * 1024;
+const mediaCache = new Map(); // path -> { url, exp }
+let mediaBusy = false;
+
+function mediaLabel(m) {
+  return m.media_type === 'video' ? '🎥 ' + tr('video') : m.media_type === 'image' ? '📷 ' + tr('photo') : tr('voice');
+}
+async function mediaUrl(path) {
+  const hit = mediaCache.get(path);
+  if (hit && hit.exp > Date.now() + 60e3) return hit.url;
+  const { data, error } = await sb.storage.from('chat-media').createSignedUrl(path, 3600);
+  if (error || !data) return null;
+  mediaCache.set(path, { url: data.signedUrl, exp: Date.now() + 3600e3 });
+  return data.signedUrl;
+}
+async function prefetchMedia(list) { // one request for many files, so a chat with lots of pictures opens fast
+  const paths = [...new Set(list.map(m => m.media_path))].filter(p => { const c = mediaCache.get(p); return !c || c.exp < Date.now() + 60e3; });
+  for (let i = 0; i < paths.length; i += 100) {
+    const { data } = await sb.storage.from('chat-media').createSignedUrls(paths.slice(i, i + 100), 3600);
+    (data || []).forEach(x => { if (x && x.signedUrl && !x.error) mediaCache.set(x.path, { url: x.signedUrl, exp: Date.now() + 3600e3 }); });
+  }
+}
+function keepBottom() { const b = $('msgs'); if (b.scrollHeight - b.scrollTop - b.clientHeight < 400) b.scrollTop = b.scrollHeight; }
+function mediaEl(m) {
+  const video = m.media_type === 'video';
+  const wrap = h('div', { class: 'media' });
+  const el = video ? h('video', { class: 'mvid', controls: true, preload: 'metadata', playsinline: true })
+                   : h('img', { class: 'mimg', alt: tr('photo'), loading: 'lazy' });
+  el.addEventListener(video ? 'loadedmetadata' : 'load', keepBottom);
+  wrap.append(el);
+  mediaUrl(m.media_path).then(u => {
+    if (!u) { wrap.classList.add('broken'); wrap.replaceChildren('⚠️'); return; }
+    if (video) el.src = u + '#t=0.1';
+    else { el.src = u; el.onclick = e => { e.stopPropagation(); openMedia(u); }; }
+  });
+  return wrap;
+}
+function openMedia(url) { $('mediaBox').replaceChildren(h('img', { src: url, alt: '' })); $('mediaDlg').showModal(); }
+$('mediaClose').onclick = () => { $('mediaDlg').close(); $('mediaBox').replaceChildren(); };
+$('mediaDlg').addEventListener('click', e => { if (e.target === $('mediaDlg')) $('mediaClose').click(); });
+
+// Shrinks big pictures before sending (faster for everyone and saves data). GIFs are kept as they are so they still move.
+async function shrinkImage(file) {
+  if (file.type === 'image/gif') return { blob: file, type: file.type };
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const sc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * sc)); c.height = Math.max(1, Math.round(bmp.height * sc));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+    if (bmp.close) bmp.close();
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+    if (blob && blob.size < file.size) return { blob, type: 'image/jpeg' };
+  } catch { /* use the original file */ }
+  return { blob: file, type: file.type };
+}
+
+async function sendMedia(file, kind) {
+  if (!active || !file || mediaBusy) return;
+  if (me.is_guest) { toast(tr('claimMedia')); return $('claimDlg').showModal(); }
+  if (!file.type.startsWith(kind + '/') || !MEDIA_EXT[file.type]) return toast(tr('badFile'));
+  if (file.size > MEDIA_MAX) return toast(tr('vidBig'));
+  const room = active, caption = editingMsg ? '' : box.value.trim();
+  mediaBusy = true; $('picBtn').disabled = $('vidBtn').disabled = true; toast(tr('upMedia'));
+  let path = null;
+  try {
+    let blob = file, type = file.type;
+    if (kind === 'image') ({ blob, type } = await shrinkImage(file));
+    const id = (self.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
+    path = room + '/' + id + '.' + MEDIA_EXT[type];
+    const up = await sb.storage.from('chat-media').upload(path, blob, { contentType: type, cacheControl: '3600' });
+    if (up.error) throw up.error;
+    const { data, error } = await sb.from('messages').insert({
+      room_id: room, sender_id: me.id, sender_username: me.username, content: caption || null, media_path: path, media_type: kind
+    }).select().single();
+    if (error) throw error;
+    if (caption) { box.value = ''; sync(); }
+    if (active === room) pushMsg({ ...data, reactions: [] });
+  } catch (e) {
+    console.error(e);
+    if (path) sb.storage.from('chat-media').remove([path]).catch(() => {});
+    toast(e && e.message && e.message.includes('Guest message limit') ? tr('guestLim') : tr('mediaFail'));
+  } finally { mediaBusy = false; $('picBtn').disabled = $('vidBtn').disabled = false; }
+}
+$('picBtn').onclick = () => { if (active) $('picInput').click(); };
+$('vidBtn').onclick = () => { if (active) $('vidInput').click(); };
+$('picInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendMedia(f, 'image'); };
+$('vidInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendMedia(f, 'video'); };
 
 /* ---------- Language ---------- */
 // Words in people's messages, WhatChat Updates and WhatChat AI are left exactly as written (English).

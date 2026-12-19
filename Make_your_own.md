@@ -31,7 +31,7 @@ Live example (after you deploy): `https://YOURNAME.github.io/whatchat/`
 2. Open **SQL Editor** → **New query**
 3. Paste all of `schema.sql` → **Run**
 4. New query again → paste all of `schema-update.sql` → **Run** (always **after** `schema.sql`; safe to run again)
-   Then run these, one new query each, **in this order** (all safe to run again): `shc.sql`, `ticks_and_locks.sql`, `search_stars_updates.sql`
+   Then run these, one new query each, **in this order** (all safe to run again): `shc.sql`, `media.sql`, `ticks_and_locks.sql`, `search_stars_updates.sql`
    (`whatchat_ai.sql` comes later, in the WhatChat AI section below)
 5. **Authentication → Sign In / Providers → Email**: keep **Enable email provider** ON and turn **Confirm email** OFF → **Save**
 6. (Recommended) Turn **Enable magic links and email OTP** OFF
@@ -155,6 +155,7 @@ Good to know:
 | `schema.sql` | Database tables and security (run first) |
 | `schema-update.sql` | Profiles, avatars, unread counts, push tables (run second) |
 | `shc.sql` | Edit, voice notes, guests (run third) |
+| `media.sql` | Pictures and videos: private file storage and its rules (run after `shc.sql`, before uploading the app files) |
 | `ticks_and_locks.sql` | Message ticks and time-locked messages (run fourth) |
 | `search_stars_updates.sql` | Search index, starred messages, the WhatChat Updates chat (run fifth) |
 | `whatchat_ai.sql` | WhatChat AI history, memory and the announcement (run sixth) |

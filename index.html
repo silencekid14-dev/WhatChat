@@ -96,6 +96,10 @@
             <button type="button" class="tool" data-md="`" title="Code" data-i18n-title="code">&lt;/&gt;</button>
             <button type="button" id="lockBtn" class="tool" title="Time-locked message" data-i18n-title="capTip">🔒</button>
             <div style="flex:1"></div>
+            <button type="button" id="picBtn" class="tool mediabtn">📷 <span data-i18n="sendPic">Send Pic</span></button>
+            <button type="button" id="vidBtn" class="tool mediabtn">🎥 <span data-i18n="sendVid">Send Video</span></button>
+            <input type="file" id="picInput" accept="image/*" hidden>
+            <input type="file" id="vidInput" accept="video/*" hidden>
             <button type="button" id="emojiBtn" class="tool">😀</button>
           </div>
 
@@ -194,6 +198,11 @@
     <div id="stList"></div>
     <div class="row end"><button type="button" id="stClose" class="ghost" data-i18n="close">Close</button></div>
   </form>
+</dialog>
+
+<dialog id="mediaDlg" class="mediaview">
+  <div id="mediaBox"></div>
+  <div class="row end" style="margin-top:.6rem"><button type="button" id="mediaClose" class="ghost" data-i18n="close">Close</button></div>
 </dialog>
 
 <dialog id="langDlg">
